@@ -137,10 +137,13 @@ enum Command {
         #[command(subcommand)]
         command: ProfileCommand,
     },
-    /// Show full details for job ids from a search.
+    /// Show full details for job ids from a search, or for posting URLs.
     Get {
-        /// Job ids (`j_...`) as a search prints them, at most 100.
+        /// Job ids (`j_...`) as a search prints them, or posting URLs (http/https), at most 100.
         ids: Vec<String>,
+        /// Include each job's stored posting text (`descriptionMd`).
+        #[arg(long)]
+        description: bool,
         /// Include the verdict for someone based in this country.
         #[arg(long)]
         country: Option<String>,
@@ -492,6 +495,7 @@ async fn main() -> anyhow::Result<()> {
         }
         Command::Get {
             ids,
+            description,
             country,
             accept_onsite,
             tz,
@@ -503,6 +507,7 @@ async fn main() -> anyhow::Result<()> {
                     country,
                     accept_onsite_in: accept_onsite,
                     tz,
+                    include_description: description,
                 })
                 .await?;
             if json {
@@ -854,6 +859,13 @@ fn print_get(r: &GetJobsResult) {
         print_hit(hit);
         if hit.job.status != "active" {
             println!("    status: {}", hit.job.status);
+        }
+        if let Some(text) = &hit.job.description_md {
+            println!();
+            for line in text.lines() {
+                println!("    {line}");
+            }
+            println!();
         }
     }
     for id in &r.missing {

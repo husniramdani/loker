@@ -67,7 +67,15 @@ loker search --country ID --tz 7 --min-verdict yes --titles --limit 100   # ever
 loker search --country ID --offset 20           # next page (each page reports its next offset)
 loker get j_6b78581675                          # full details for ids from a search
 loker get j_6b78581675 --country JP --accept-onsite Osaka   # with the same viewer verdict
+loker get j_6b78581675 --description            # plus the stored posting text (descriptionMd in --json)
+loker get 'https://jobs.ashbyhq.com/acme/123'   # a posting URL instead of an id: the job's url or any source's url
 ```
+
+`loker get` takes ids and posting URLs mixed, up to 100. A URL is compared
+after the same cleaning ingest applies (host lower-cased, fragment and
+`utm_*`, `ref` and `source` query keys dropped) against each job's `url` and
+every `sources[].url`, including closed listings. Unknown ids and URLs are
+listed as missing. Without `--description` the output is unchanged.
 
 A result names the job, the verdict for you with its reason, and the link:
 

@@ -686,6 +686,13 @@
         "company": {
           "type": "string"
         },
+        "descriptionMd": {
+          "description": "The stored posting text (Markdown) of the merged listing; only from\n`get_jobs` with `includeDescription`, and absent when the store has none.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "eligibility": {
           "$ref": "#/$defs/Eligibility"
         },

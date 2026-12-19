@@ -33,6 +33,9 @@ This copy is a personal job hunter: `profile.toml` holds the user's CV
   with `loker match --min-score 6 --min-verdict yes --posted-within 14`, and
   browse with `loker match --titles` or `loker match --compact`, then
   `loker get <id>` for the picks.
+- `loker get <id> --description` adds the stored posting text. `loker get`
+  also takes a posting URL in place of an id; try it before fetching a
+  posting from the web.
 
 ## Searching
 

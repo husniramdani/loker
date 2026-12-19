@@ -1122,6 +1122,10 @@ impl Store {
     }
 
     pub async fn get(&self, ids: &[String]) -> anyhow::Result<Vec<Job>> {
+        self.get_with(ids, false).await
+    }
+
+    pub async fn get_with(&self, ids: &[String], description: bool) -> anyhow::Result<Vec<Job>> {
         let rows = sqlx::query(concat!(
             "SELECT ",
             job_cols!(),
@@ -1131,7 +1135,26 @@ impl Store {
         .bind(serde_json::to_string(ids)?)
         .fetch_all(&self.pool)
         .await?;
-        rows.iter().map(row_to_job).collect()
+        rows.iter().map(|r| row_to_job(r, description)).collect()
+    }
+
+    pub async fn ids_for_urls(&self, urls: &[String]) -> anyhow::Result<HashMap<String, String>> {
+        let rows = sqlx::query(
+            "WITH u(url) AS (SELECT DISTINCT value FROM json_each(?1))
+             SELECT url, id FROM (
+               SELECT u.url, c.id, 0 AS rank FROM u JOIN canonical_jobs c ON c.canonical_url = u.url
+               UNION ALL
+               SELECT u.url, c.id, 1 FROM u JOIN canonical_jobs c
+                 ON json_extract(c.job, '$.applyUrl') = u.url
+               UNION ALL
+               SELECT u.url, s.canonical_job_id, 2 FROM u JOIN source_jobs s
+                 ON s.source_url = u.url AND s.canonical_job_id IS NOT NULL
+             ) ORDER BY rank DESC, id DESC",
+        )
+        .bind(serde_json::to_string(urls)?)
+        .fetch_all(&self.pool)
+        .await?;
+        Ok(rows.iter().map(|r| (r.get("url"), r.get("id"))).collect())
     }
 
     pub async fn source_ids(&self) -> anyhow::Result<Vec<String>> {
@@ -1784,7 +1807,7 @@ impl DerivedCols {
     }
 }
 
-fn row_to_job(r: &sqlx::sqlite::SqliteRow) -> anyhow::Result<Job> {
+fn row_to_job(r: &sqlx::sqlite::SqliteRow, description: bool) -> anyhow::Result<Job> {
     let parse_ts = |s: String| -> anyhow::Result<DateTime<Utc>> {
         Ok(DateTime::parse_from_rfc3339(&s)?.with_timezone(&Utc))
     };
@@ -1809,6 +1832,9 @@ fn row_to_job(r: &sqlx::sqlite::SqliteRow) -> anyhow::Result<Job> {
             .map(|e| serde_json::from_str(&e))
             .transpose()?,
         tech_tags: m.tech_tags,
+        description_md: m
+            .description_md
+            .filter(|d| description && !d.trim().is_empty()),
         url: m.apply_url.unwrap_or(m.canonical_url),
         posted_at: m.posted_at,
         first_seen: parse_ts(r.get("first_seen"))?,

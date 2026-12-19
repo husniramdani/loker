@@ -500,6 +500,10 @@ pub struct Job {
     /// description; absent when neither states a number.
     pub experience: Option<Experience>,
     pub tech_tags: Vec<String>,
+    /// The stored posting text (Markdown) of the merged listing; only from
+    /// `get_jobs` with `includeDescription`, and absent when the store has none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub description_md: Option<String>,
     pub url: String,
     pub posted_at: Option<DateTime<Utc>>,
     pub first_seen: DateTime<Utc>,

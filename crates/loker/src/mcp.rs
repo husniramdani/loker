@@ -41,8 +41,10 @@ impl LokerMcp {
     #[tool(
         description = "Full details (eligibility evidence, pay, tags, every source) for job ids from \
                        `search_jobs`, with the viewer's verdict when `country` is given; `acceptOnsiteIn` accepts \
-                       on-site or hybrid jobs in those cities. Closed jobs are \
-                       included with `status: closed`; unknown ids come back in `missing`.",
+                       on-site or hybrid jobs in those cities. `ids` also takes posting URLs (a job's `url` or any \
+                       `sources[].url`), so a known posting needs no refetch. `includeDescription: true` adds the \
+                       stored posting text as `descriptionMd`. Closed jobs are included with `status: closed`; \
+                       unknown ids and URLs come back in `missing`.",
         annotations(read_only_hint = true)
     )]
     async fn get_jobs(

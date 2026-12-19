@@ -719,7 +719,10 @@ pub fn list_roles() -> RolesResult {
 #[derive(Debug, Clone, Default, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct GetJobsParams {
-    /// Job ids from a search, at most 100.
+    /// Job ids from a search, or posting URLs (http or https), at most 100. A
+    /// URL finds the job whose `url` or any `sources[].url` it is, compared
+    /// after the same cleaning ingest applies (host case, fragment, `utm_*`,
+    /// `ref` and `source` query keys dropped).
     pub ids: Vec<String>,
     /// Viewer's country, as in `search_jobs`, to include each job's verdict.
     pub country: Option<String>,
@@ -729,6 +732,10 @@ pub struct GetJobsParams {
     /// in `search_jobs`. Needs `country`.
     #[serde(default)]
     pub accept_onsite_in: Vec<String>,
+    /// Add each job's stored posting text as `descriptionMd` (left out when
+    /// the store has none).
+    #[serde(default)]
+    pub include_description: bool,
 }
 
 #[derive(Debug, Clone, Serialize, JsonSchema)]
@@ -737,8 +744,16 @@ pub struct GetJobsResult {
     pub contract_version: u32,
     /// The jobs found, in the order asked for, closed ones included (see `status`).
     pub jobs: Vec<SearchHit>,
-    /// Ids that match no job.
+    /// Ids and URLs, as given, that match no job.
     pub missing: Vec<String>,
+}
+
+fn is_url(s: &str) -> bool {
+    let s = s.trim_start();
+    s.get(..7)
+        .is_some_and(|p| p.eq_ignore_ascii_case("http://"))
+        || s.get(..8)
+            .is_some_and(|p| p.eq_ignore_ascii_case("https://"))
 }
 
 pub async fn get_jobs(store: &Store, p: GetJobsParams) -> Result<GetJobsResult> {
@@ -746,14 +761,42 @@ pub async fn get_jobs(store: &Store, p: GetJobsParams) -> Result<GetJobsResult> 
         return Err(Error::Invalid(format!("at most {MAX_LIMIT} ids per call")));
     }
     let viewer = viewer(p.country.as_deref(), p.tz, &p.accept_onsite_in)?;
-    let mut found: std::collections::HashMap<String, Job> = store
-        .get(&p.ids)
+    let urls: Vec<String> = p
+        .ids
+        .iter()
+        .filter(|s| is_url(s))
+        .map(|s| crate::normalize::clean_url(s))
+        .collect();
+    let by_url = if urls.is_empty() {
+        HashMap::new()
+    } else {
+        store.ids_for_urls(&urls).await?
+    };
+    let asked: Vec<(String, Option<String>)> = p
+        .ids
+        .into_iter()
+        .map(|given| {
+            let id = if is_url(&given) {
+                by_url.get(&crate::normalize::clean_url(&given)).cloned()
+            } else {
+                Some(given.clone())
+            };
+            (given, id)
+        })
+        .collect();
+    let ids: Vec<String> = asked.iter().filter_map(|(_, id)| id.clone()).collect();
+    let mut found: HashMap<String, Job> = store
+        .get_with(&ids, p.include_description)
         .await?
         .into_iter()
         .map(|j| (j.id.clone(), j))
         .collect();
     let (mut jobs, mut missing) = (Vec::new(), Vec::new());
-    for id in p.ids {
+    for (given, id) in asked {
+        let Some(id) = id else {
+            missing.push(given);
+            continue;
+        };
         match found.remove(&id) {
             Some(job) => {
                 let eligible = viewer.as_ref().map(|v| eligible_for(&job.eligibility, v));
@@ -763,7 +806,7 @@ pub async fn get_jobs(store: &Store, p: GetJobsParams) -> Result<GetJobsResult> 
                     partial: false,
                 });
             }
-            None if !jobs.iter().any(|h: &SearchHit| h.job.id == id) => missing.push(id),
+            None if !jobs.iter().any(|h: &SearchHit| h.job.id == id) => missing.push(given),
             None => {}
         }
     }

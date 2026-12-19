@@ -49,7 +49,7 @@ restarting the server.
 |---|---|
 | `match_jobs` | Jobs that fit `profile.toml`, ranked by how many of the CV's skills each asks for, with the matched skills |
 | `search_jobs` | Search stored jobs. With `country` (and ideally `tz`) each job carries a verdict with a reason, and the result counts the matching jobs by verdict whatever `minVerdict` keeps |
-| `get_jobs` | Full details for job `ids` from a search: eligibility evidence, pay, tags, every source |
+| `get_jobs` | Full details for job `ids` from a search, or for posting URLs: eligibility evidence, pay, tags, every source; with `includeDescription: true`, the stored posting text as `descriptionMd` |
 | `list_roles` | The role vocabulary for `search_jobs`' `role` |
 | `stats` | Active jobs, total and per eligibility scope |
 | `sources_eval` | Per-source quality and overlap |
@@ -90,6 +90,19 @@ Result:
 `score` is the skill score (see [Configuration](configuration.md#profiletoml)),
 `matched` the skill names found. The schemas are
 `schema/v1/match_params.json` and `schema/v1/match_result.json`.
+
+## get_jobs
+
+`ids` takes job ids and posting URLs (http or https), mixed, up to 100. A URL
+finds the job whose `url` or any `sources[].url` it is, after the cleaning
+ingest applies (host lower-cased, fragment and `utm_*`, `ref`, `source` query
+keys dropped). Ids and URLs that match nothing come back, as given, in
+`missing`. Use a URL before fetching a posting from the web: if the store has
+it, the text is already here.
+
+`includeDescription` (default `false`) adds `descriptionMd`, the stored
+posting text of the merged listing, to each job; the key is left out when the
+store has no text. Without it the result is what it always was.
 
 ## The cheap flow
 

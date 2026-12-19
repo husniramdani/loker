@@ -1343,6 +1343,55 @@ fn pipeline_end_to_end() {
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
     assert_eq!(home.json(&args), got, "get_jobs: CLI and MCP differ");
 
+    let first = &got["jobs"][0];
+    assert!(
+        first.get("descriptionMd").is_none(),
+        "no posting text unless asked: {first:#}"
+    );
+    let url = first["url"].as_str().unwrap();
+    let messy = format!(
+        "{url}{}utm_source=feed#apply",
+        if url.contains('?') { '&' } else { '?' }
+    );
+    let source_url = first["sources"].as_array().unwrap().last().unwrap()["url"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let unknown = "https://nowhere.example/jobs/1";
+    let described = home.mcp_call(
+        "get_jobs",
+        json!({"ids": [messy, source_url, unknown], "includeDescription": true}),
+    )["structuredContent"]
+        .clone();
+    assert_eq!(
+        (
+            &described["jobs"][0]["id"],
+            described["jobs"].as_array().unwrap().len()
+        ),
+        (&first["id"], 1),
+        "a posting URL, cleaned as ingest cleans it, or a source's URL finds the job, once: {described:#}"
+    );
+    assert_eq!(described["missing"], json!([unknown]));
+    assert!(
+        !described["jobs"][0]["descriptionMd"]
+            .as_str()
+            .unwrap()
+            .is_empty(),
+        "includeDescription adds the stored text: {described:#}"
+    );
+    assert_eq!(
+        home.json(&[
+            "get",
+            &messy,
+            &source_url,
+            unknown,
+            "--description",
+            "--json"
+        ]),
+        described,
+        "get by URL with descriptions: CLI and MCP differ"
+    );
+
     let bad = home.mcp_call("search_jobs", json!({"minVerdict": "yes"}));
     assert_eq!(bad["isError"], true, "a verdict filter needs a viewer");
 

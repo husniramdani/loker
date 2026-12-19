@@ -18,11 +18,16 @@
       ]
     },
     "ids": {
-      "description": "Job ids from a search, at most 100.",
+      "description": "Job ids from a search, or posting URLs (http or https), at most 100. A\nURL finds the job whose `url` or any `sources[].url` it is, compared\nafter the same cleaning ingest applies (host case, fragment, `utm_*`,\n`ref` and `source` query keys dropped).",
       "items": {
         "type": "string"
       },
       "type": "array"
+    },
+    "includeDescription": {
+      "default": false,
+      "description": "Add each job's stored posting text as `descriptionMd` (left out when\nthe store has none).",
+      "type": "boolean"
     },
     "tz": {
       "description": "Viewer's UTC offset in hours. Used with `country`.",

@@ -598,6 +598,7 @@ async fn accepted_onsite_cities_make_office_jobs_yes() {
             country: Some("ID".into()),
             tz: None,
             accept_onsite_in: vec!["jakarta".into()],
+            include_description: false,
         },
     )
     .await
@@ -638,6 +639,7 @@ async fn accepted_onsite_cities_make_office_jobs_yes() {
             country: None,
             tz: None,
             accept_onsite_in: vec!["Jakarta".into()],
+            include_description: false,
         },
     )
     .await
