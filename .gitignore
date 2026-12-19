@@ -1,17 +1,7 @@
 /target
-/result
 *.db
 *.db-shm
 *.db-wal
-/.direnv
 /.loker-dev
-__pycache__/
 .ephyra/
-eval/**/*.log
-.amp/portals/*
 /.mcp.json
-/.pi/
-/.agents/mcp_config.json
-node_modules/
-/bin/
-*.tgz
