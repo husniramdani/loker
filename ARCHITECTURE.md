@@ -329,6 +329,21 @@ someone who meets the real bar, so unclear phrasing and a company's own age
 ("drawing on 30 years of experience") are left out, and the
 `experienceYears` filter keeps every job that states no years.
 
+**Languages.** `languages` lists what a posting requires per language (ISO
+639-1 code, a level from `not_required` to `native`, the evidence). A source
+field (`NewJob::languages`, Japan Dev's `japanese_level_enum` and
+`english_level_enum`) fills it at ingest and wins; otherwise
+`language_text.rs` reads the title and description into a derived column.
+Only requirements count: a preferred section, "a plus", 歓迎 or 尚可 is left
+out, and "Japanese or English" names no hard requirement. "No Japanese
+required" and 日本語不問 are kept as `not_required`, a positive signal. A
+level is read from the clause naming the language ("native Japanese and
+business English" gives each its own); a requirement word without a level
+reads as business. A posting at least 30% Japanese script requires Japanese
+at business level unless it says otherwise. `match` drops a job requiring a
+language the profile doesn't list and flags (`languageGaps`) one asking a
+higher level than declared; search only reports the field.
+
 **Roles.** `role.rs` is the vocabulary for what a job does: families
 (`engineering`, `ai`, `data`, `product`, `design`, `go_to_market`, `support`,
 `operations`, ...) with roles in them (`backend`, `ai_engineering`,

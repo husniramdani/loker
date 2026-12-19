@@ -670,6 +670,14 @@ fn print_match(r: &MatchResult) {
     for m in &r.jobs {
         print_any_hit(&m.job);
         println!("    fit {}: {}", m.score, m.matched.join(", "));
+        for gap in &m.language_gaps {
+            println!(
+                "    asks {} {}: {}",
+                gap.language,
+                id_str(gap.level),
+                gap.evidence
+            );
+        }
     }
     match r.next_offset {
         Some(n) => eprintln!(
@@ -707,6 +715,17 @@ fn print_profile(p: &loker_core::profile::Profile) {
             .map_or("-".to_string(), |d| format!("{d} days"))
     );
     println!("min score           {}", p.min_score);
+    println!(
+        "languages           {}",
+        p.languages
+            .as_ref()
+            .map_or("- (no language filter)".to_string(), |l| {
+                l.iter()
+                    .map(|(code, level)| format!("{code} {}", id_str(level)))
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            })
+    );
     println!("core skills (3)     {}", list(&p.skills.core));
     println!("strong skills (2)   {}", list(&p.skills.strong));
     println!("familiar skills (1) {}", list(&p.skills.familiar));

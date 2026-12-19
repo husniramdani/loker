@@ -409,6 +409,38 @@ pub enum Sponsorship {
     NotOffered,
 }
 
+/// A language the posting requires, or says is not needed. "Nice to have"
+/// is not a requirement and is left out.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct LanguageNeed {
+    /// ISO 639-1 code: `ja`, `en`.
+    pub language: String,
+    /// `not_required` when the posting says the language is not needed.
+    pub level: LanguageLevel,
+    /// The sentence or source field it was read from; "posting is written in
+    /// Japanese" when that is the evidence.
+    pub evidence: String,
+}
+
+/// How well a language is needed (or, in profile.toml, spoken), lowest first.
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, JsonSchema,
+)]
+#[serde(rename_all = "snake_case")]
+pub enum LanguageLevel {
+    #[serde(alias = "none")]
+    NotRequired,
+    Basic,
+    Conversational,
+    /// Business level; JLPT N2; professional working proficiency.
+    #[serde(alias = "professional")]
+    Business,
+    /// Fluent; JLPT N1.
+    Fluent,
+    Native,
+}
+
 /// Years of experience a job requires.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
@@ -477,6 +509,9 @@ pub struct NewJob {
     pub visa: Option<Visa>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub experience: Option<Experience>,
+    /// Language requirements a source states in its own fields.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub languages: Vec<LanguageNeed>,
     #[serde(skip)]
     pub raw: serde_json::Value,
 }
@@ -499,6 +534,10 @@ pub struct Job {
     /// Years of experience required, from the source's field or the
     /// description; absent when neither states a number.
     pub experience: Option<Experience>,
+    /// Languages the posting requires (or says are not needed), from the
+    /// source's fields or the description; absent when it says nothing.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub languages: Vec<LanguageNeed>,
     pub tech_tags: Vec<String>,
     /// The stored posting text (Markdown) of the merged listing; only from
     /// `get_jobs` with `includeDescription`, and absent when the store has none.

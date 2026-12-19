@@ -490,6 +490,7 @@ mod tests {
                 expires_at: None,
                 visa: None,
                 experience: None,
+                languages: Vec::new(),
                 raw: serde_json::Value::Null,
             };
             let a = model.predict(&job).answer;

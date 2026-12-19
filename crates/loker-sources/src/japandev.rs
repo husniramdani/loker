@@ -3,7 +3,8 @@ use std::sync::Arc;
 
 use chrono::DateTime;
 use loker_core::model::{
-    Eligibility, Elsewhere, Method, NewJob, Period, Sponsorship, Visa, Workplace,
+    Eligibility, Elsewhere, LanguageLevel, LanguageNeed, Method, NewJob, Period, Sponsorship, Visa,
+    Workplace,
 };
 use loker_core::normalize::{employment_type, money, pay_from};
 use serde::Deserialize;
@@ -115,6 +116,9 @@ struct Item {
     seniority_level: Option<String>,
     employment_type: Option<String>,
     sponsors_visas: Option<String>,
+    japanese_level_enum: Option<String>,
+    english_level_enum: Option<String>,
+    is_japanese_only: Option<bool>,
     raw_content: Option<String>,
     company: Option<Company>,
 }
@@ -192,12 +196,45 @@ pub fn transform(raw: Value) -> anyhow::Result<NewJob> {
         expires_at: None,
         visa: visa(item.sponsors_visas.as_deref()),
         experience: None,
+        languages: [
+            ("en", item.english_level_enum.as_deref(), "english_level_"),
+            ("ja", item.japanese_level_enum.as_deref(), "japanese_level_"),
+        ]
+        .into_iter()
+        .filter_map(|(code, stated, prefix)| language(code, stated?, prefix))
+        .chain(
+            (item.is_japanese_only == Some(true) && item.japanese_level_enum.is_none()).then(
+                || LanguageNeed {
+                    language: "ja".into(),
+                    level: LanguageLevel::Business,
+                    evidence: "Japan Dev: Japanese-only posting".into(),
+                },
+            ),
+        )
+        .collect(),
         raw,
     })
 }
 
 fn enum_words(value: &str, prefix: &str) -> String {
     value.trim_start_matches(prefix).replace('_', " ")
+}
+
+fn language(code: &str, stated: &str, prefix: &str) -> Option<LanguageNeed> {
+    let level = match stated.trim_start_matches(prefix) {
+        "not_required" => LanguageLevel::NotRequired,
+        "basic" => LanguageLevel::Basic,
+        "conversational" => LanguageLevel::Conversational,
+        "business_level" => LanguageLevel::Business,
+        "fluent" => LanguageLevel::Fluent,
+        "native" => LanguageLevel::Native,
+        _ => return None,
+    };
+    Some(LanguageNeed {
+        language: code.into(),
+        level,
+        evidence: format!("Japan Dev: {}", enum_words(stated, "")),
+    })
 }
 
 fn visa(stated: Option<&str>) -> Option<Visa> {

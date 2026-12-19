@@ -6,7 +6,7 @@ use regex::{Regex, RegexBuilder};
 use serde::Deserialize;
 
 use crate::api::MinVerdict;
-use crate::model::Seniority;
+use crate::model::{LanguageLevel, LanguageNeed, Seniority};
 use crate::role::RoleFilter;
 
 pub const DEFAULT_MIN_SCORE: u32 = 3;
@@ -28,6 +28,10 @@ pub struct Profile {
     pub posted_within_days: Option<u32>,
     #[serde(default = "default_min_score")]
     pub min_score: u32,
+    /// Languages spoken, by ISO 639-1 code, to a level; a language not
+    /// listed is not spoken. Without the table, languages filter nothing.
+    #[serde(default)]
+    pub languages: Option<BTreeMap<String, LanguageLevel>>,
     pub skills: Skills,
     #[serde(default)]
     pub aliases: BTreeMap<String, Vec<String>>,
@@ -62,6 +66,28 @@ impl Skills {
     }
 }
 
+impl Profile {
+    /// `None` when the job requires a language the profile doesn't speak;
+    /// otherwise the requirements above the profile's level.
+    pub fn language_gaps(&self, needs: &[LanguageNeed]) -> Option<Vec<LanguageNeed>> {
+        let Some(spoken) = &self.languages else {
+            return Some(Vec::new());
+        };
+        let mut gaps = Vec::new();
+        for need in needs
+            .iter()
+            .filter(|n| n.level > LanguageLevel::NotRequired)
+        {
+            match spoken.get(&need.language) {
+                None | Some(LanguageLevel::NotRequired) => return None,
+                Some(have) if *have < need.level => gaps.push(need.clone()),
+                Some(_) => {}
+            }
+        }
+        Some(gaps)
+    }
+}
+
 pub fn path(home: &Path) -> PathBuf {
     home.join("profile.toml")
 }
@@ -70,6 +96,14 @@ pub fn parse(text: &str) -> anyhow::Result<Profile> {
     let profile: Profile = toml::from_str(text)?;
     if profile.skills.weighted().next().is_none() {
         bail!("[skills] lists no skills: add some to core, strong or familiar");
+    }
+    if let Some(code) = profile
+        .languages
+        .iter()
+        .flat_map(|l| l.keys())
+        .find(|c| c.len() != 2 || !c.bytes().all(|b| b.is_ascii_lowercase()))
+    {
+        bail!("[languages]: `{code}` is not an ISO 639-1 code (use en, ja, ...)");
     }
     if crate::country::to_alpha2(&profile.country).is_none() {
         bail!(
@@ -220,6 +254,13 @@ min_verdict = "maybe"          # "yes" keeps only jobs that say you can apply fr
 posted_within_days = 45
 min_score = 3                  # at least one core skill, or a strong plus a familiar one
 
+# Languages you speak, by ISO 639-1 code: basic, conversational, business
+# (also "professional"), fluent or native. `loker match` drops a job that
+# requires a language not listed here and flags one that asks for more than
+# your level. Remove the table to filter on nothing.
+[languages]
+en = "professional"
+
 # A skill in the job title counts twice its weight; in the description or tags
 # once. Matching ignores case, needs whole words (Java is not JavaScript) and
 # takes a plural "s".
@@ -324,6 +365,37 @@ familiar = ["Go", "C++"]
             let got: Vec<&str> = got.iter().map(String::as_str).collect();
             assert_eq!((s, got.as_slice()), (*score, *matched), "{title} / {body}");
         }
+    }
+
+    #[test]
+    fn a_language_not_spoken_drops_the_job_and_a_higher_level_flags_it() {
+        use LanguageLevel::*;
+        let need = |language: &str, level| LanguageNeed {
+            language: language.into(),
+            level,
+            evidence: String::new(),
+        };
+        let p = parse(
+            "country = \"JP\"\n[languages]\nen = \"professional\"\n[skills]\ncore = [\"React\"]\n",
+        )
+        .unwrap();
+        assert_eq!(p.languages.as_ref().unwrap()["en"], Business);
+        assert!(p.language_gaps(&[need("ja", Business)]).is_none());
+        assert!(p.language_gaps(&[need("ja", Basic)]).is_none());
+        assert_eq!(
+            p.language_gaps(&[need("ja", NotRequired), need("en", Business)]),
+            Some(vec![])
+        );
+        assert_eq!(
+            p.language_gaps(&[need("en", Fluent)]),
+            Some(vec![need("en", Fluent)])
+        );
+        let open = parse("country = \"JP\"\n[skills]\ncore = [\"React\"]\n").unwrap();
+        assert_eq!(open.language_gaps(&[need("ja", Native)]), Some(vec![]));
+        assert!(
+            parse("country = \"JP\"\n[languages]\nenglish = \"fluent\"\n[skills]\ncore = [\"React\"]\n")
+                .is_err()
+        );
     }
 
     #[test]

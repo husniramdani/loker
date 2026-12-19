@@ -98,6 +98,7 @@ fn dummy_job(source: &str, id: &str, title: &str, company: &str, desc: Option<St
         expires_at: None,
         visa: None,
         experience: None,
+        languages: Vec::new(),
         raw: serde_json::Value::Null,
     }
 }

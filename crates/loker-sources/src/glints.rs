@@ -918,6 +918,7 @@ pub fn transform(raw: Value) -> anyhow::Result<NewJob> {
         expires_at: timestamp(item.expiry_date.as_deref()),
         visa: None,
         experience: experience(&item),
+        languages: Vec::new(),
         raw,
     })
 }

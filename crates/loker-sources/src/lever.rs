@@ -143,6 +143,7 @@ pub fn transform(source_id: &str, site: &str, raw: Value) -> anyhow::Result<NewJ
         expires_at: None,
         visa: None,
         experience: None,
+        languages: Vec::new(),
         raw,
     })
 }

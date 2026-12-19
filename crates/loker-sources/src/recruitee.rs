@@ -150,6 +150,7 @@ pub fn transform(source_id: &str, board: &str, raw: Value) -> anyhow::Result<New
         expires_at: item.close_at.as_deref().and_then(timestamp),
         visa: None,
         experience: None,
+        languages: Vec::new(),
         raw,
     })
 }

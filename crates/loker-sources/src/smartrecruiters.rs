@@ -316,6 +316,7 @@ pub fn transform(source_id: &str, company: &str, raw: Value) -> anyhow::Result<N
         expires_at: None,
         visa: None,
         experience: None,
+        languages: Vec::new(),
         raw,
     })
 }

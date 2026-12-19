@@ -8,6 +8,7 @@ pub mod derived;
 pub mod eligibility_text;
 pub mod experience_text;
 pub mod home;
+pub mod language_text;
 pub mod model;
 pub mod normalize;
 pub mod pay_text;

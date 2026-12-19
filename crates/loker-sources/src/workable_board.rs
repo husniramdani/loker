@@ -266,6 +266,7 @@ pub fn transform(source_id: &str, account: &str, raw: Value) -> anyhow::Result<N
         expires_at: None,
         visa: None,
         experience: None,
+        languages: Vec::new(),
         raw,
     })
 }

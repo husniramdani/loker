@@ -53,6 +53,7 @@ pub fn job(
         expires_at: None,
         visa: None,
         experience: None,
+        languages: Vec::new(),
         raw: serde_json::Value::Null,
     }
 }

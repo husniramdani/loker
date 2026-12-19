@@ -448,6 +448,80 @@ fn japandev_end_to_end() {
         "fully remote worldwide; the employer's apply link wins: {remote:#}"
     );
 
+    assert_eq!(
+        (&osaka["languages"], &remote["languages"][1]["level"]),
+        (
+            &json!([
+                { "language": "en", "level": "business", "evidence": "Japan Dev: english level business level" },
+                { "language": "ja", "level": "not_required", "evidence": "Japan Dev: japanese level not required" }
+            ]),
+            &json!("business")
+        ),
+        "Japan Dev's own language fields: {osaka:#} {remote:#}"
+    );
+
+    let profile = |languages: &str| {
+        std::fs::write(
+            home.dir.join("profile.toml"),
+            format!(
+                "country = \"JP\"\ntz = 9\naccept_onsite_in = [\"Osaka\"]\nmin_score = 1\n{languages}\n\
+                 [skills]\ncore = [\"React\", \"Go\"]\n"
+            ),
+        )
+        .unwrap();
+    };
+    let titles = |r: &Value| -> Vec<String> {
+        r["jobs"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|m| m["job"]["title"].as_str().unwrap().to_string())
+            .collect()
+    };
+    profile("[languages]\nen = \"professional\"");
+    let r = home.json(&["match", "--json"]);
+    assert_eq!(
+        titles(&r),
+        ["Frontend Engineer"],
+        "a job that requires Japanese is dropped for a profile without it: {r:#}"
+    );
+    profile("[languages]\nen = \"conversational\"\nja = \"conversational\"");
+    let r = home.json(&["match", "--json"]);
+    let gaps: Vec<(String, String)> = r["jobs"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .flat_map(|m| m["languageGaps"].as_array().cloned().unwrap_or_default())
+        .map(|g| {
+            (
+                g["language"].as_str().unwrap().to_string(),
+                g["level"].as_str().unwrap().to_string(),
+            )
+        })
+        .collect();
+    let pair = |l: &str, v: &str| (l.to_string(), v.to_string());
+    assert_eq!(
+        (titles(&r), gaps),
+        (
+            vec![
+                "Backend Engineer".to_string(),
+                "Frontend Engineer".to_string()
+            ],
+            vec![
+                pair("en", "fluent"),
+                pair("ja", "business"),
+                pair("en", "business")
+            ]
+        ),
+        "a higher level than the profile's is kept and flagged: {r:#}"
+    );
+    profile("");
+    assert_eq!(
+        titles(&home.json(&["match", "--json"])).len(),
+        2,
+        "without [languages] nothing is filtered"
+    );
+
     let elsewhere = home.json(&["search", "--country", "JP", "--json"]);
     assert!(
         elsewhere["jobs"]

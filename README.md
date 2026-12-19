@@ -78,6 +78,8 @@ overwrite an existing file. `loker profile show` prints a summary of it.
 The profile supplies the viewer (`country = "JP"`, `tz = 9`,
 `accept_onsite_in` Osaka), `years` (jobs asking for more are dropped),
 `roles`, `avoid_seniority`, `min_verdict`, `posted_within_days`, `min_score`,
+`[languages]` (English professional, no Japanese: a job that requires
+Japanese is dropped, one asking more English than that is flagged),
 and skills in three tiers: `core` (weight 3), `strong` (2), `familiar` (1),
 plus `[aliases]` for other spellings. A skill found in the job title counts
 twice its weight; found only in the description or tech tags it counts once.

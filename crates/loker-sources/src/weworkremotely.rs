@@ -152,6 +152,7 @@ pub fn transform(raw: Value) -> anyhow::Result<NewJob> {
         expires_at: date("expires_at"),
         visa: None,
         experience: None,
+        languages: Vec::new(),
         raw,
     })
 }

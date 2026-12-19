@@ -157,7 +157,7 @@ macro_rules! list_order {
 
 macro_rules! job_cols {
     () => {
-        "c.id, c.job, c.first_seen, c.status, c.role, c.seniority, c.visa, c.experience, "
+        "c.id, c.job, c.first_seen, c.status, c.role, c.seniority, c.visa, c.experience, c.languages, "
     };
 }
 
@@ -186,6 +186,7 @@ pub struct MatchText {
     pub id: String,
     pub title: String,
     pub body: String,
+    pub languages: Vec<crate::model::LanguageNeed>,
     pub seniority: Option<crate::model::Seniority>,
     pub posted: Option<String>,
 }
@@ -402,7 +403,7 @@ impl Store {
                         sqlx::query(
                             "UPDATE canonical_jobs SET job = ?, content_hash = ?, last_seen = ?, status = ?,
                                closed_at = ?, role = ?, role_bits = ?, role_stamp = ?, eligibility = ?, scope = ?, posted = ?,
-                               seniority = ?, visa = ?, experience = ?, min_years = ?, derived_stamp = ?,
+                               seniority = ?, visa = ?, experience = ?, min_years = ?, languages = ?, derived_stamp = ?,
                                merge_stamp = ?
                              WHERE id = ?",
                         )
@@ -421,6 +422,7 @@ impl Store {
                         .bind(&r.derived.visa)
                         .bind(&r.derived.experience)
                         .bind(r.derived.min_years)
+                        .bind(&r.derived.languages)
                         .bind(*derived::STAMP)
                         .bind(stamp)
                         .bind(&r.id)
@@ -933,7 +935,7 @@ impl Store {
 
     pub async fn match_texts(&self, ids: &[String]) -> anyhow::Result<Vec<MatchText>> {
         let rows = sqlx::query(
-            "SELECT c.id, c.seniority, c.posted,
+            "SELECT c.id, c.seniority, c.posted, c.languages,
                     json_extract(c.job, '$.title') AS title,
                     coalesce(json_extract(c.job, '$.descriptionMd'), '') AS description,
                     coalesce(json_extract(c.job, '$.techTags'), '[]') AS tags
@@ -954,6 +956,11 @@ impl Store {
                     id: r.get("id"),
                     title: r.get::<Option<String>, _>("title").unwrap_or_default(),
                     body,
+                    languages: r
+                        .get::<Option<String>, _>("languages")
+                        .map(|l| serde_json::from_str(&l))
+                        .transpose()?
+                        .unwrap_or_default(),
                     seniority: r
                         .get::<Option<String>, _>("seniority")
                         .map(|s| serde_json::from_value(serde_json::Value::String(s)))
@@ -1767,6 +1774,7 @@ struct DerivedCols {
     visa: Option<String>,
     experience: Option<String>,
     min_years: Option<i64>,
+    languages: Option<String>,
 }
 
 impl DerivedCols {
@@ -1784,13 +1792,16 @@ impl DerivedCols {
                 .as_ref()
                 .map(serde_json::to_string)
                 .transpose()?,
+            languages: (!d.languages.is_empty())
+                .then(|| serde_json::to_string(&d.languages))
+                .transpose()?,
         })
     }
 
     async fn write(&self, conn: &mut SqliteConnection, id: &str) -> anyhow::Result<()> {
         sqlx::query(
             "UPDATE canonical_jobs SET eligibility = ?, scope = ?, posted = ?, seniority = ?, visa = ?,
-               experience = ?, min_years = ?, derived_stamp = ? WHERE id = ?",
+               experience = ?, min_years = ?, languages = ?, derived_stamp = ? WHERE id = ?",
         )
         .bind(&self.eligibility)
         .bind(&self.scope)
@@ -1799,6 +1810,7 @@ impl DerivedCols {
         .bind(&self.visa)
         .bind(&self.experience)
         .bind(self.min_years)
+        .bind(&self.languages)
         .bind(*derived::STAMP)
         .bind(id)
         .execute(conn)
@@ -1831,6 +1843,10 @@ fn row_to_job(r: &sqlx::sqlite::SqliteRow, description: bool) -> anyhow::Result<
         experience: column("experience")
             .map(|e| serde_json::from_str(&e))
             .transpose()?,
+        languages: column("languages")
+            .map(|l| serde_json::from_str(&l))
+            .transpose()?
+            .unwrap_or_default(),
         tech_tags: m.tech_tags,
         description_md: m
             .description_md

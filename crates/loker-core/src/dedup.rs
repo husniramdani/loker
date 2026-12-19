@@ -147,6 +147,11 @@ fn merge(jobs: &[NewJob]) -> NewJob {
         expires_at: jobs.iter().filter_map(|j| j.expires_at).max(),
         visa: jobs.iter().find_map(|j| j.visa.clone()),
         experience: jobs.iter().find_map(|j| j.experience.clone()),
+        languages: jobs
+            .iter()
+            .find(|j| !j.languages.is_empty())
+            .map(|j| j.languages.clone())
+            .unwrap_or_default(),
         raw: serde_json::Value::Null,
     }
 }

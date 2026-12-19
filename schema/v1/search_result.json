@@ -20,6 +20,13 @@
         "id": {
           "type": "string"
         },
+        "languages": {
+          "additionalProperties": {
+            "$ref": "#/$defs/LanguageLevel"
+          },
+          "description": "Language (ISO 639-1) to the level the posting requires;\n`not_required` when it says the language is not needed.",
+          "type": "object"
+        },
         "minYears": {
           "description": "Minimum years of experience, when the posting states them.",
           "format": "uint8",
@@ -335,6 +342,53 @@
       "required": [
         "source",
         "url"
+      ],
+      "type": "object"
+    },
+    "LanguageLevel": {
+      "description": "How well a language is needed (or, in profile.toml, spoken), lowest first.",
+      "oneOf": [
+        {
+          "enum": [
+            "not_required",
+            "basic",
+            "conversational",
+            "native"
+          ],
+          "type": "string"
+        },
+        {
+          "const": "business",
+          "description": "Business level; JLPT N2; professional working proficiency.",
+          "type": "string"
+        },
+        {
+          "const": "fluent",
+          "description": "Fluent; JLPT N1.",
+          "type": "string"
+        }
+      ]
+    },
+    "LanguageNeed": {
+      "description": "A language the posting requires, or says is not needed. \"Nice to have\"\nis not a requirement and is left out.",
+      "properties": {
+        "evidence": {
+          "description": "The sentence or source field it was read from; \"posting is written in\nJapanese\" when that is the evidence.",
+          "type": "string"
+        },
+        "language": {
+          "description": "ISO 639-1 code: `ja`, `en`.",
+          "type": "string"
+        },
+        "level": {
+          "$ref": "#/$defs/LanguageLevel",
+          "description": "`not_required` when the posting says the language is not needed."
+        }
+      },
+      "required": [
+        "language",
+        "level",
+        "evidence"
       ],
       "type": "object"
     },
@@ -703,6 +757,13 @@
         },
         "id": {
           "type": "string"
+        },
+        "languages": {
+          "description": "Languages the posting requires (or says are not needed), from the\nsource's fields or the description; absent when it says nothing.",
+          "items": {
+            "$ref": "#/$defs/LanguageNeed"
+          },
+          "type": "array"
         },
         "partial": {
           "description": "Matches only some of the query words.",

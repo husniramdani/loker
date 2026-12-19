@@ -82,7 +82,9 @@ Result:
   "count": 20,
   "total": 134,
   "nextOffset": 20,
-  "jobs": [{ "score": 11, "matched": ["React", "TypeScript"], "job": { "…": "the job object search_jobs returns" } }],
+  "jobs": [{ "score": 11, "matched": ["React", "TypeScript"],
+             "languageGaps": [{ "language": "en", "level": "fluent", "evidence": "Fluent English" }],
+             "job": { "…": "the job object search_jobs returns, with languages" } }],
   "notice": null
 }
 ```

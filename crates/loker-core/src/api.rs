@@ -1,5 +1,5 @@
-use std::collections::HashMap;
 use std::collections::hash_map::Entry;
+use std::collections::{BTreeMap, HashMap};
 use std::fmt;
 
 use schemars::JsonSchema;
@@ -9,7 +9,7 @@ use chrono::{DateTime, Utc};
 
 use crate::board::BoardStatus;
 use crate::country;
-use crate::model::{Eligibility, Job, Scope, Seniority, Sponsorship};
+use crate::model::{Eligibility, Job, LanguageLevel, LanguageNeed, Scope, Seniority, Sponsorship};
 use crate::role::{self, Modifier, Role, RoleFilter};
 use crate::store::{SearchFilter, Store};
 use crate::verdict::{Verdict, VerdictKind, Viewer, eligible_for};
@@ -249,6 +249,10 @@ pub struct CompactHit {
     /// Minimum years of experience, when the posting states them.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub min_years: Option<u8>,
+    /// Language (ISO 639-1) to the level the posting requires;
+    /// `not_required` when it says the language is not needed.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub languages: BTreeMap<String, LanguageLevel>,
     pub posted_at: Option<DateTime<Utc>>,
     /// Verdict for the viewer in `country`/`tz`; absent when no country was given.
     pub eligible: Option<Verdict>,
@@ -291,6 +295,11 @@ impl Hit {
                 pay: job.pay.map(|p| p.raw),
                 visa: job.visa.map(|v| v.sponsorship),
                 min_years: job.experience.as_ref().map(|e| e.min_years),
+                languages: job
+                    .languages
+                    .iter()
+                    .map(|n| (n.language.clone(), n.level))
+                    .collect(),
                 id: job.id,
                 title: job.title,
                 company: job.company,
@@ -500,6 +509,11 @@ pub struct MatchHit {
     pub score: u32,
     /// The profile's skills the job names, highest contribution first.
     pub matched: Vec<String>,
+    /// Languages the job asks for at a higher level than the profile's
+    /// `languages` declares (kept, not dropped); a job that requires a
+    /// language the profile doesn't have is dropped instead.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub language_gaps: Vec<LanguageNeed>,
     /// The job as `search_jobs` returns it, with the profile's verdict.
     pub job: Hit,
 }
@@ -572,6 +586,7 @@ pub async fn match_jobs(
         id: String,
         score: u32,
         matched: Vec<String>,
+        language_gaps: Vec<LanguageNeed>,
         verdict: Verdict,
         posted: Option<String>,
     }
@@ -594,6 +609,9 @@ pub async fn match_jobs(
             {
                 continue;
             }
+            let Some(language_gaps) = profile.language_gaps(&text.languages) else {
+                continue;
+            };
             let (score, matched) = matcher.score(&text.title, &text.body);
             if score < min_score.max(1) {
                 continue;
@@ -602,6 +620,7 @@ pub async fn match_jobs(
                 id: id.clone(),
                 score,
                 matched,
+                language_gaps,
                 verdict: verdict.clone(),
                 posted: text.posted,
             });
@@ -631,6 +650,7 @@ pub async fn match_jobs(
             job.map(|job| MatchHit {
                 score: fit.score,
                 matched: fit.matched,
+                language_gaps: fit.language_gaps,
                 job: Hit::new(job, Some(fit.verdict), false, p.view),
             })
         })

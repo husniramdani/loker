@@ -117,6 +117,7 @@ pub fn transform(raw: Value) -> anyhow::Result<NewJob> {
             .and_then(|s| DateTime::from_timestamp(s, 0)),
         visa: None,
         experience: None,
+        languages: Vec::new(),
         raw,
     })
 }

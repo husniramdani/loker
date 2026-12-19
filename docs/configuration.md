@@ -86,6 +86,7 @@ invalid.
 | `min_verdict` | `yes` or `maybe` (default `maybe`) |
 | `posted_within_days` | only jobs posted in the last N days |
 | `min_score` | lowest skill score kept (default 3) |
+| `[languages]` | languages spoken, ISO 639-1 code to `basic`, `conversational`, `business` (or `professional`), `fluent` or `native`; a language not listed is not spoken. `match` drops a job that requires a language not spoken and flags (`languageGaps`) one that asks a higher level than declared. Without the table, languages filter nothing |
 | `[skills]` | `core` (weight 3), `strong` (weight 2), `familiar` (weight 1) lists of skill names |
 | `[aliases]` | a skill name mapped to other spellings |
 
@@ -118,6 +119,15 @@ once; each skill counts once. Matching is case-insensitive and whole-word
 below `min_score` are dropped; ties go to the better verdict, then the newest
 job. `loker match` flags (`--min-score`, `--min-verdict`, `--posted-within`)
 override the profile for one run.
+
+Languages: each job carries `languages`, what the posting requires (or says
+is not needed), from the source's own fields (Japan Dev's Japanese and
+English levels) or read from the description. "A plus", "preferred", "nice to
+have", 歓迎 and 尚可 are not requirements; "No Japanese required" and 日本語不問
+are kept as `not_required`; a posting written in Japanese requires Japanese
+(`business`, evidence "posting is written in Japanese") unless it says
+otherwise. JLPT N1 reads as `fluent`, N2 `business`, N3 `conversational`,
+N4/N5 `basic`.
 
 ## Secrets and providers
 

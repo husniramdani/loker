@@ -194,6 +194,7 @@ pub fn transform(raw: Value) -> anyhow::Result<NewJob> {
         experience: s("minExperience")
             .as_deref()
             .and_then(experience_text::experience_from_field),
+        languages: Vec::new(),
         raw,
     })
 }

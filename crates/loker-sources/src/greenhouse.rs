@@ -70,6 +70,7 @@ pub fn transform(source_id: &str, board: &str, raw: Value) -> anyhow::Result<New
         expires_at: None,
         visa: None,
         experience: None,
+        languages: Vec::new(),
         raw,
     })
 }
