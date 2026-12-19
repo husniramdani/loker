@@ -39,10 +39,6 @@ this shape:
 }
 ```
 
-With Node and no install, `npx -y getloker mcp` is the same server: put `npx` as
-the command and `-y`, `getloker`, `mcp` as its arguments. The first start
-downloads the binary, and says so on stderr, never on stdout.
-
 Add `"env": { "LOKER_HOME": "/path/to/home" }` to serve a store other than
 `~/.loker`. config.toml is read each time it is needed, so edits apply without
 restarting the server.
@@ -51,6 +47,7 @@ restarting the server.
 
 | Tool | What it does |
 |---|---|
+| `match_jobs` | Jobs that fit `profile.toml`, ranked by how many of the CV's skills each asks for, with the matched skills |
 | `search_jobs` | Search stored jobs. With `country` (and ideally `tz`) each job carries a verdict with a reason, and the result counts the matching jobs by verdict whatever `minVerdict` keeps |
 | `get_jobs` | Full details for job `ids` from a search: eligibility evidence, pay, tags, every source |
 | `list_roles` | The role vocabulary for `search_jobs`' `role` |
@@ -60,8 +57,39 @@ restarting the server.
 
 `search_jobs` takes `q`, `anyWord`, `country`, `tz`, `limit`, `offset`,
 `minVerdict`, `seniority`, `experienceYears`, `postedWithinDays`, `role`,
-`view` and `sort`. Bad input comes back as a tool error the model can read and
-fix, such as "unknown country `Narnia`".
+`view`, `sort` and `acceptOnsiteIn` (cities; a job's on-site location is
+accepted when it equals one of them or any comma-separated part of it, so
+`Osaka` accepts `Osaka, Japan`, case-insensitive). Bad input comes back as a
+tool error the model can read and fix, such as "unknown country `Narnia`".
+
+## match_jobs
+
+Use it first when a profile exists: `profile.toml` already carries the
+viewer's country, tz, on-site cities, years, roles, avoided seniority and
+defaults, so the agent passes none of that. Use `search_jobs` for ad-hoc
+queries outside the profile.
+
+Params (all optional): `q` (words that narrow candidates by full-text
+search), `limit` (default 20, 1-100), `offset`, `minScore`, `minVerdict`
+(`yes` or `maybe`), `postedWithinDays`, `view` (`full`, `compact` or
+`titles`). Given values override the profile's.
+
+Result:
+
+```json
+{
+  "contractVersion": 1,
+  "count": 20,
+  "total": 134,
+  "nextOffset": 20,
+  "jobs": [{ "score": 11, "matched": ["React", "TypeScript"], "job": { "…": "the job object search_jobs returns" } }],
+  "notice": null
+}
+```
+
+`score` is the skill score (see [Configuration](configuration.md#profiletoml)),
+`matched` the skill names found. The schemas are
+`schema/v1/match_params.json` and `schema/v1/match_result.json`.
 
 ## The cheap flow
 

@@ -307,7 +307,7 @@ pub fn starter() -> Config {
     toml::from_str(TEMPLATE).expect("the template parses")
 }
 
-pub const TEMPLATE: &str = r#"# loker configuration: https://github.com/0xrsydn/loker
+pub const TEMPLATE: &str = r#"# loker configuration: https://github.com/husniramdani/loker
 version = 1
 
 # Each [[sources]] entry is one source, fetched by `loker ingest --all` and

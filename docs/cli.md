@@ -8,6 +8,8 @@ stands in for `loker`.
 
 ```sh
 loker config init --country ID         # starter sources, with Himalayas, Workable, Loker.id, Dealls and Glints for Indonesia
+loker profile init                     # writes $LOKER_HOME/profile.toml from the built-in CV template; never overwrites
+loker profile show                     # summary: country, tz, on-site cities, years, roles, skills per tier; errors if missing or invalid
 loker ingest --all                     # fetch them all (without a config: the starter sources)
 loker doctor                           # setup, database, each source's last fetch; --live fetches too
 loker stats                            # what is stored
@@ -30,6 +32,25 @@ Running `ingest` twice is safe: unchanged jobs are only marked as seen again.
 [Configuration](configuration.md) covers listing sources once and running the
 ingest on a timer.
 
+## Match against the profile
+
+```sh
+loker match                                     # every active job that fits profile.toml, best skill score first
+loker match react typescript                    # words narrow the candidates by full-text search
+loker match --limit 50 --offset 50              # paging
+loker match --min-score 6                       # override the profile's min_score
+loker match --min-verdict yes                   # yes|maybe; overrides min_verdict
+loker match --posted-within 14                  # days; overrides posted_within_days
+loker match --compact                           # or --titles: shorter lines; --json: the contract JSON (= MCP match_jobs)
+```
+
+The profile supplies the viewer (country, tz, accept-onsite cities), drops
+jobs asking for more than its `years`, keeps only its `roles`, drops its
+`avoid_seniority` levels, and applies `min_verdict`, `posted_within_days` and
+`min_score`; the flags override those for one run. Each job prints the usual
+search line plus `fit <score>: <matched skills>`. Scoring is described in
+[Configuration](configuration.md#profiletoml).
+
 ## Search
 
 ```sh
@@ -41,11 +62,11 @@ loker search backend --years 3                  # drops jobs asking for more tha
 loker search engineer --posted-within 30        # only jobs posted in the last 30 days; boards keep some open for years
 loker search engineer --sort newest             # newest first instead of best match; jobs with every word still lead
 loker search --role ai,data --country ID --compact   # by role, any level; `loker roles` lists them
-loker search --country ID --tz 7 --accept-onsite "Jakarta Selatan"   # also accept on-site/hybrid jobs in that city
+loker search --country JP --tz 9 --accept-onsite Osaka   # also accept on-site/hybrid jobs whose location is Osaka or has it as a comma-separated part ("Osaka, Japan"); case-insensitive
 loker search --country ID --tz 7 --min-verdict yes --titles --limit 100   # everything you can apply to, one line each
 loker search --country ID --offset 20           # next page (each page reports its next offset)
 loker get j_6b78581675                          # full details for ids from a search
-loker get j_6b78581675 --country ID --accept-onsite "Jakarta Selatan"   # with the same viewer verdict
+loker get j_6b78581675 --country JP --accept-onsite Osaka   # with the same viewer verdict
 ```
 
 A result names the job, the verdict for you with its reason, and the link:
@@ -88,6 +109,6 @@ Data lives in `~/.loker/loker.db` (override with `LOKER_HOME`; inside the repo,
 `.envrc` points it at `./.loker-dev` so development never touches your real data).
 
 Storing a job costs a few milliseconds and doesn't grow with the database:
-replaying 19k jobs from 360 boards offline takes 84 s the first time and 22 s
-again (`eval/scale ingest`); the rest of an `ingest --all` is waiting on the
+replaying 19k jobs from 360 boards offline took 84 s the first time and 22 s
+again (measured upstream); the rest of an `ingest --all` is waiting on the
 boards' APIs.

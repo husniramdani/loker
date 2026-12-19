@@ -69,8 +69,9 @@ pub struct SearchParams {
     /// Keep only jobs whose verdict is at least this good: `yes`, or `maybe`
     /// (yes and maybe). Needs `country`. Without it, `unknown` jobs are kept too.
     pub min_verdict: Option<MinVerdict>,
-    /// On-site or hybrid jobs in these cities are acceptable to the viewer: an
-    /// exact, case-insensitive city name from the job's `eligibility.onsiteCity`.
+    /// On-site or hybrid jobs in these cities are acceptable to the viewer: a
+    /// case-insensitive city name equal to the job's `eligibility.onsiteCity`
+    /// or to one of its comma-separated parts ("Osaka" accepts "Osaka, Japan").
     /// Needs `country`.
     #[serde(default)]
     pub accept_onsite_in: Vec<String>,
@@ -359,15 +360,7 @@ pub async fn search_jobs(store: &Store, p: SearchParams) -> Result<SearchResult>
         Some(MinVerdict::Maybe) => VerdictKind::Maybe,
         None => VerdictKind::Unknown,
     };
-    let posted_after = match p.posted_within_days {
-        Some(0) => {
-            return Err(Error::Invalid(
-                "`postedWithinDays` must be at least 1".into(),
-            ));
-        }
-        Some(n) => Some(Utc::now() - chrono::Duration::days(i64::from(n))),
-        None => None,
-    };
+    let posted_after = posted_after(p.posted_within_days, "postedWithinDays")?;
 
     let offset = p.offset.unwrap_or(0);
     let filter = SearchFilter {
@@ -378,7 +371,7 @@ pub async fn search_jobs(store: &Store, p: SearchParams) -> Result<SearchResult>
         accept_onsite: viewer
             .as_ref()
             .is_some_and(|v| !v.accept_onsite_in.is_empty()),
-        posted_after: posted_after.map(|t| t.to_rfc3339_opts(chrono::SecondsFormat::Secs, true)),
+        posted_after,
         seniority: (!p.seniority.is_empty())
             .then(|| serde_json::to_string(&p.seniority))
             .transpose()
@@ -451,6 +444,207 @@ pub async fn search_jobs(store: &Store, p: SearchParams) -> Result<SearchResult>
         full_matches: full,
         next_offset: (total > offset + limit).then_some(offset + limit),
         verdicts,
+        jobs,
+        notice,
+    })
+}
+
+/// `match_jobs`: every active job that fits the profile in profile.toml,
+/// ranked by how many of its skills the job asks for. The profile supplies the
+/// viewer (country, tz, accepted on-site cities), years, roles, avoided levels
+/// and defaults for the fields below.
+#[derive(Debug, Clone, Default, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct MatchParams {
+    /// Optional words that narrow the candidates by full-text search (any
+    /// word); empty considers every job the profile's filters keep.
+    #[serde(default)]
+    pub q: String,
+    /// Maximum results, default 20, from 1 to 100.
+    pub limit: Option<u32>,
+    /// Skip this many results (for the next page, pass the previous `nextOffset`).
+    pub offset: Option<u32>,
+    /// Drop jobs scoring below this (default: the profile's `min_score`). A
+    /// skill counts its weight (core 3, strong 2, familiar 1), twice when it is
+    /// in the title.
+    pub min_score: Option<u32>,
+    /// Keep only jobs whose verdict is at least this good (default: the
+    /// profile's `min_verdict`).
+    pub min_verdict: Option<MinVerdict>,
+    /// Keep only jobs posted in the last this many days (default: the
+    /// profile's `posted_within_days`); undated jobs are dropped.
+    pub posted_within_days: Option<u32>,
+    /// `full` (default), `compact` or `titles`, as in `search_jobs`.
+    #[serde(default)]
+    pub view: View,
+}
+
+#[derive(Debug, Clone, Serialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct MatchResult {
+    pub contract_version: u32,
+    pub count: usize,
+    /// Jobs that fit, across all pages.
+    pub total: u32,
+    pub next_offset: Option<u32>,
+    /// Best fit first: highest score, then better verdict, then newest.
+    pub jobs: Vec<MatchHit>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub notice: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct MatchHit {
+    /// Sum of the matched skills' weights, title matches counted twice.
+    pub score: u32,
+    /// The profile's skills the job names, highest contribution first.
+    pub matched: Vec<String>,
+    /// The job as `search_jobs` returns it, with the profile's verdict.
+    pub job: Hit,
+}
+
+const MATCH_CHUNK: usize = 500;
+
+fn posted_after(days: Option<u32>, field: &str) -> Result<Option<String>> {
+    match days {
+        Some(0) => Err(Error::Invalid(format!("`{field}` must be at least 1"))),
+        Some(n) => Ok(Some(
+            (Utc::now() - chrono::Duration::days(i64::from(n)))
+                .to_rfc3339_opts(chrono::SecondsFormat::Secs, true),
+        )),
+        None => Ok(None),
+    }
+}
+
+pub async fn match_jobs(
+    store: &Store,
+    profile: &crate::profile::Profile,
+    p: MatchParams,
+) -> Result<MatchResult> {
+    let matcher = crate::profile::SkillMatcher::new(profile)
+        .map_err(|e| Error::Invalid(format!("profile: {e:#}")))?;
+    let limit = p.limit.unwrap_or(DEFAULT_LIMIT).clamp(1, MAX_LIMIT);
+    let offset = p.offset.unwrap_or(0);
+    let viewer = viewer(
+        Some(profile.country.as_str()),
+        profile.tz,
+        &profile.accept_onsite_in,
+    )?
+    .ok_or_else(|| Error::Invalid("the profile needs a `country`".into()))?;
+    let worst = match p.min_verdict.unwrap_or(profile.min_verdict) {
+        MinVerdict::Yes => VerdictKind::Yes,
+        MinVerdict::Maybe => VerdictKind::Maybe,
+    };
+    let min_score = p.min_score.unwrap_or(profile.min_score);
+    let filter = SearchFilter {
+        q: p.q.clone(),
+        any_word: true,
+        newest: false,
+        country: Some(viewer.country.clone()),
+        accept_onsite: !viewer.accept_onsite_in.is_empty(),
+        posted_after: posted_after(
+            p.posted_within_days.or(profile.posted_within_days),
+            "postedWithinDays",
+        )?,
+        seniority: None,
+        max_years: profile.years.map(i64::from),
+        role_mask: (!profile.roles.is_empty()).then(|| RoleFilter::mask(&profile.roles)),
+    };
+
+    let mut by_eligibility: HashMap<String, Verdict> = HashMap::new();
+    let mut kept: Vec<(String, Verdict)> = Vec::new();
+    for c in store.search_candidates(&filter).await? {
+        let verdict = match by_eligibility.entry(c.eligibility) {
+            Entry::Occupied(known) => known.into_mut(),
+            Entry::Vacant(new) => {
+                let eligibility: Eligibility =
+                    serde_json::from_str(new.key()).map_err(anyhow::Error::from)?;
+                new.insert(eligible_for(&eligibility, &viewer))
+            }
+        };
+        if verdict.kind <= worst {
+            kept.push((c.id, verdict.clone()));
+        }
+    }
+
+    struct Fit {
+        id: String,
+        score: u32,
+        matched: Vec<String>,
+        verdict: Verdict,
+        posted: Option<String>,
+    }
+    let mut fits: Vec<Fit> = Vec::new();
+    for chunk in kept.chunks(MATCH_CHUNK) {
+        let ids: Vec<String> = chunk.iter().map(|(id, _)| id.clone()).collect();
+        let mut texts: HashMap<String, crate::store::MatchText> = store
+            .match_texts(&ids)
+            .await?
+            .into_iter()
+            .map(|t| (t.id.clone(), t))
+            .collect();
+        for (id, verdict) in chunk {
+            let Some(text) = texts.remove(id) else {
+                continue;
+            };
+            if text
+                .seniority
+                .is_some_and(|s| profile.avoid_seniority.contains(&s))
+            {
+                continue;
+            }
+            let (score, matched) = matcher.score(&text.title, &text.body);
+            if score < min_score.max(1) {
+                continue;
+            }
+            fits.push(Fit {
+                id: id.clone(),
+                score,
+                matched,
+                verdict: verdict.clone(),
+                posted: text.posted,
+            });
+        }
+    }
+    fits.sort_by(|a, b| {
+        b.score
+            .cmp(&a.score)
+            .then(a.verdict.kind.cmp(&b.verdict.kind))
+            .then(b.posted.cmp(&a.posted))
+            .then(a.id.cmp(&b.id))
+    });
+
+    let total = u32::try_from(fits.len()).unwrap_or(u32::MAX);
+    let page: Vec<Fit> = fits
+        .into_iter()
+        .skip(offset as usize)
+        .take(limit as usize)
+        .collect();
+    let ids: Vec<String> = page.iter().map(|f| f.id.clone()).collect();
+    let jobs: Vec<MatchHit> = store
+        .get_in_order(&ids)
+        .await?
+        .into_iter()
+        .zip(page)
+        .filter_map(|(job, fit)| {
+            job.map(|job| MatchHit {
+                score: fit.score,
+                matched: fit.matched,
+                job: Hit::new(job, Some(fit.verdict), false, p.view),
+            })
+        })
+        .collect();
+    let notice = if total == 0 && !store.has_active_jobs().await? {
+        Some(EMPTY_STORE.to_string())
+    } else {
+        None
+    };
+    Ok(MatchResult {
+        contract_version: CONTRACT_VERSION,
+        count: jobs.len(),
+        total,
+        next_offset: (total > offset + limit).then_some(offset + limit),
         jobs,
         notice,
     })
@@ -1022,7 +1216,7 @@ pub async fn doctor(
                         name,
                         Warn,
                         format!("last fetched {hours:.0} h ago; {jobs} live listings"),
-                        Some("loker ingest --all, or the timer in contrib/systemd".into()),
+                        Some("loker ingest --all, or schedule it with cron or launchd".into()),
                     )
                 } else {
                     DoctorCheck::new(

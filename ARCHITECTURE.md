@@ -176,21 +176,38 @@ never read a row's JSON; `scope` and `posted` copy the generated columns
 because SQLite can't cover a query with an index on a generated column.
 
 **Search.** Any word of the query matches. Jobs with every word rank first,
-then by bm25 with a title match weighted five times: `eval/search` found
+then by bm25 with a title match weighted five times: an upstream ranking eval found
 all-words-first as good as score alone, and it never comes back empty when
 some word matches; a title weight of 5 beats 1, and 10 is no better. The
 level, years, role and date filters and `total` run in SQL over the derived
 columns, and only the page's jobs are read in full. The verdict stays in
 Rust (regions resolve through `country.rs`): with a `country`, SQL drops
 on-site and hybrid jobs unless the viewer accepts an on-site city
-(`acceptOnsiteIn`, which must name a country), drops jobs restricted to other
+(`acceptOnsiteIn`, which must name a country; a city is accepted when it
+equals the job's on-site location or any comma-separated part of it,
+case-insensitive, so `Osaka` accepts `Osaka, Japan`), drops jobs restricted to other
 countries, and Rust takes the verdict of the rest from their eligibility
 column alone; the accepted-city match itself stays in Rust. That SQL must
 never be stricter than the verdict; `sql_filters_keep_exactly_the_jobs_the_rules_keep` in
-`tests/search.rs` checks every filter against the rules, and `eval/scale`
-compares results and latency with an older binary on a real database.
+`tests/search.rs` checks every filter against the rules.
 Search work grows with the matches, at one to three microseconds each plus
-the bm25 sort of a full-text match, and the page costs the same at any size.
+the bm25 sort of a full-text match, and the page costs the same at any size
+(measured upstream on a real database).
+
+**Match.** `loker match` and the MCP tool `match_jobs` rank jobs by how well
+they fit the CV in `profile.toml`. It lives in loker-core: `profile.rs`
+parses the profile and scores text; `api::match_jobs` runs it. The profile
+becomes a viewer (country, tz, accept-onsite cities) and search filters
+(years, roles, avoided seniority, min verdict, posted-within days), with the
+call's params overriding them; candidates come from `search_candidates`,
+narrowed by full-text search when words are given, so match keeps exactly
+the jobs search would. Each candidate's title, description and tech tags are
+read with `Store::match_texts` in chunks, and scored: a skill (name or alias)
+in the title counts twice its weight (core 3, strong 2, familiar 1), only in
+the description or tags once, each skill once, whole-word and
+case-insensitive with an optional plural `s`. Jobs under `min_score` drop;
+the rest sort by score, then verdict, then newest, and the page is cut
+(`limit`, `offset`).
 
 **Fetching.** `ingest --all` and `verify` fetch concurrently, limited per API
 host (`Source::host`): `FETCHES_PER_HOST` in flight, starts `HOST_START_GAP`
@@ -213,7 +230,7 @@ selective index. `ingest_lookups_use_their_index_at_any_size` (in `store.rs`)
 checks the plans of the hot statements, which are named constants there.
 Reading descriptions (pay, eligibility, visa, experience) costs more than the
 writes; each reader skips text that can't hold a match before any exact regex
-runs. `eval/scale` replays a real ingest offline and compares the databases.
+runs.
 
 **Boards.** `loker discover` collects candidate boards from a finder (Common
 Crawl, Exa or Parallel search, or a file of URLs or ids), turns each into a `Board` (`board.rs`, no IO), and keeps one
@@ -246,7 +263,7 @@ alumni, talent-community, LinkedIn or third-party mirror) is `private`, and
 never ingested: its jobs are closed to the reader, or copies of a main
 board's under another name. The phrases are whole words, so "HiddenLayer"
 and "SandboxAQ" stay live; on the 2026-11-23 check they marked 28 boards,
-all correctly (eval/discovery). The name is cleaned before both uses
+all correctly. The name is cleaned before both uses
 (`Company::new`): entities decoded, careers-page wording dropped ("Kaseya
 Careers", "Careers at Tide", "LP Careers Page"), stray edge punctuation
 trimmed; a name that would become empty is kept as it was.
@@ -284,7 +301,7 @@ words. A salary with no period is a year only at 15,000 or more and only in
 currencies whose salaries are yearly at that size (USD, EUR, GBP, CAD, AUD,
 NZD, CHF, SGD); 25,000 ZAR may be a month. Extras count only within three
 lines of base pay or where the posting offers pay ("eligible for a bonus"),
-never alone. `eval/pay` measures it.
+never alone.
 
 **Visa.** `visa.sponsorship` is `offered`, `limited` (case by case,
 transfers only, some locations) or `not_offered`, with the sentence it was
@@ -297,7 +314,6 @@ field of its own (`NewJob::visa`, Y Combinator's three fixed values) fills it
 at ingest and wins (YC's "US citizenship/visa not required" says nothing
 about sponsorship); otherwise `visa_text.rs` reads it from the description
 into a derived column (like seniority), so a rule change needs no re-fetch.
-`eval/visa` measures the reading.
 
 **Experience.** `experience.minYears` is the years a job requires (0 when
 it says none is needed), with `maxYears` for a range and the phrase it was
@@ -311,8 +327,7 @@ alternatives ("5 years with a bachelor's or 3 with a master's") or levels
 ("For Senior: 6+") the smallest. A number too high would hide a job from
 someone who meets the real bar, so unclear phrasing and a company's own age
 ("drawing on 30 years of experience") are left out, and the
-`experienceYears` filter keeps every job that states no years. `eval/experience`
-measures it.
+`experienceYears` filter keeps every job that states no years.
 
 **Roles.** `role.rs` is the vocabulary for what a job does: families
 (`engineering`, `ai`, `data`, `product`, `design`, `go_to_market`, `support`,
@@ -343,16 +358,15 @@ vocabulary; the classifier gives product engineers `fullstack` as a
 secondary role, which is how a fullstack filter finds them. It is stored with the job
 (`canonical_jobs.role`) along with `classify::STAMP`; when the rules or the
 vocabulary change, `Store::open` classifies stored jobs again, without a
-re-fetch. `eval/role` measures it against labelled jobs.
+re-fetch. Upstream measured it against labelled jobs.
 
 `role_model.rs` is a second classifier that runs offline: TF-IDF over three
 blocks (word 1-2 grams of title, category and the first 1,200 characters of
 the description; word 1-3 grams of title and category; 2-5 character grams
 of each title word), one-vs-rest linear weights quantised to sparse int8, and
 a softmax temperature fit on company-grouped out-of-fold scores, so its
-confidence reads like Jev's. `eval/role/train_local.py` trains it on the Opus
-labels and the Jev answers in the eval snapshots (never on a `local/` answer,
-never on `fresh.json`) and writes an LKRM file, which `include_bytes!` builds
+confidence reads like Jev's. Upstream trained it on LLM-labelled jobs and
+Jev answers (never on a `local/` answer) and wrote an LKRM file, which `include_bytes!` builds
 into the binary (`crates/loker-core/data/role-model-v1.lkrm`, 316 kB). Load
 checks the format, the vocabulary version, every class and every feature
 index, and refuses the file otherwise; scores match the trainer's within
@@ -403,9 +417,9 @@ stay with the rules. Without the provider, roles come from the rules alone.
 The Decisions endpoint is alpha, so only `decisions.rs` calls it, and
 `decisions::parse_answer` reads every model's answer the same way: the
 `choice`, or the likeliest role when a model gives only `probabilities`; the
-confidence is the probability of that role, the number `eval/role` set the
+confidence is the probability of that role, the number upstream set the
 0.6 threshold on (for Jev; another model's probabilities may be calibrated
-differently, so check it with `eval/role` before trusting the threshold). The
+differently, so check it against labelled jobs before trusting the threshold). The
 cache keys on the model config names, not the one the response reports, so
 a job asked of one model is asked again of another.
 
@@ -413,7 +427,7 @@ a job asked of one model is asked again of another.
 adapter. All of them share one HTTP client: User-Agent `loker/<version>` and
 nothing personal, a 30 s timeout, and the platform's TLS roots plus Mozilla's
 bundled ones, so the binary works without system CA certificates (minimal
-containers, the Nix sandbox). A network failure (timeout, refused or dropped
+containers, build sandboxes). A network failure (timeout, refused or dropped
 connection, a cut-off body) is retried twice, after 2 s and 4 s; an HTTP
 status never is (a 404 for a missing board is an answer), except Y
 Combinator's 429.
@@ -451,7 +465,7 @@ Combinator's 429.
   Workable: places the title or description names win and "worldwide" opens
   it. Otherwise, unlike Workable's, its listed place is the limit (`open`
   when the posting hints so): labellers called 198 of 200 verdicts for
-  viewers outside it no (`eval/eligibility`, sets `ats` to `ats3`). Pay is a
+  viewers outside it no (measured upstream). Pay is a
   min, max,
   currency and period when given; `close_at` is the expiry. The canonical
   URL is the offer's careers page, often on the company's own domain.
@@ -477,12 +491,12 @@ Combinator's 429.
   all-jobs feed must load. Not a complete list: expiry and staleness close
   its jobs. `region` is who may apply; `country`, when present, is narrower
   and wins. "Anywhere in the World" alone is the board's default, not
-  evidence (2 of 11 such postings in `eval/eligibility` were open to all five
+  evidence (2 of 11 such postings in an upstream sample were open to all five
   viewers), so it is remote with `elsewhere` not stated.
 - *Workable:* the search jobs.workable.com uses, not a published API, so it
   may change without notice (`loker verify` notices). Remote jobs only, 20 a
   page, a second apart. A remote job's location is the employer's, not a
-  limit (17 of 60 in `eval/eligibility` said "work from anywhere" or named
+  limit (17 of 60 in an upstream sample said "work from anywhere" or named
   other places), so places the description names win; otherwise Workable's
   place is a yes for the people in it, and everyone else gets `open` when the
   posting hints so, else `not_stated`. The stored description adds the
@@ -609,8 +623,8 @@ most specific role first; the first match is the primary role. Bump
 
 **A new rule**
 A function with no IO next to the rules it belongs with, called from the store.
-Shared normalizers stay simple: add a rule when `loker sources eval` or an
-eval under `eval/` shows what the current ones miss.
+Shared normalizers stay simple: add a rule when `loker sources eval` or real
+jobs show what the current ones miss.
 If it needs a test, test the function directly with a table of cases (see
 `cluster_rules` in `tests/dedup.rs`).
 
@@ -631,7 +645,7 @@ Nothing here is needed now; each change waits for its trigger.
 | A read pool beside the one writer connection `Store::open` opens | A long-running server with concurrent clients (REST) |
 | More signals inside `dedup::cluster` (location, apply-URL domain) to tell apart listings that share a key | `sources eval` shows blocked keys hiding real separate jobs |
 | Fuzzy matching across keys (a new candidate query, e.g. by company) | `sources eval` or real use shows missed merges. A real design change, not a tweak. |
-| One query for a search's count and page (a window function), role ids as a plain column, or an estimated `total` past some size | Searches that match most of the jobs take over a second in `eval/scale` on a database people actually have |
+| One query for a search's count and page (a window function), role ids as a plain column, or an estimated `total` past some size | Searches that match most of the jobs take over a second on a database people actually have |
 | Hybrid semantic search beside BM25: `mdbr-leaf-mt` embeddings stored as int8 at 1,024 dimensions (1,028 bytes a job, about 100 MB per 100k jobs), fused with BM25 by reciprocal rank (k = 60, top 100), and vector-only hits gated by cosine in two tiers: at least 0.30 when BM25 found something, 0.70 (or suppress vector-only results) when it found nothing, so a query with no real match ("cobol mainframe", "veterinarian") stays empty. Benchmarked by hand, not shipped: tuning nDCG@10 0.705 / 0.743 (BM25 0.681 / 0.711) and holdout 0.755 / 0.728 (judged 0.796 / 0.776; BM25 0.709 / 0.731) on Opus / DeepSeek judges | Searches people run miss jobs that use other words for the same work, and an embedding model fits in the binary and the ingest time |
 
 New kinds of data (company profiles, salary data, application tracking) get

@@ -57,18 +57,70 @@ The report lists sources in config order. One failing source doesn't stop the
 others, and the exit status is non-zero if any failed.
 `loker verify` checks the same sources with the same parameters, the same way.
 
-`contrib/systemd/` has a oneshot service (ingest, then verify) and a timer
-that runs it every 6 hours, with up to 20 minutes of random delay so many
-installs don't hit the sources at the same moment; a run missed while the
-machine was off happens at the next boot. The service file says how to
-install it as a user unit.
+To run it on a schedule, use cron (or a launchd agent on macOS) running
+`loker ingest --all` every few hours, for example in `crontab -e`:
+
+```
+17 */6 * * * $HOME/.cargo/bin/loker ingest --all >> $HOME/.loker/ingest.log 2>&1
+```
+
+## profile.toml
+
+`loker match` and the MCP tool `match_jobs` read `$LOKER_HOME/profile.toml`
+(default `~/.loker/profile.toml`). `loker profile init` writes it from a
+built-in template made from Husni's CV and refuses to overwrite an existing
+one; `loker profile show` prints a summary and fails if the file is missing or
+invalid.
+
+| Key | Meaning |
+|---|---|
+| `country` | ISO country code of the viewer; required |
+| `tz` | the viewer's UTC offset in hours |
+| `accept_onsite_in` | cities where on-site/hybrid jobs are accepted (same rule as `--accept-onsite`) |
+| `years` | years of experience; jobs asking for more are dropped |
+| `roles` | role ids from `loker roles`; only these roles are kept |
+| `avoid_seniority` | levels to drop: `intern`, `junior`, `mid`, `senior`, `lead`, `executive` |
+| `min_verdict` | `yes` or `maybe` (default `maybe`) |
+| `posted_within_days` | only jobs posted in the last N days |
+| `min_score` | lowest skill score kept (default 3) |
+| `[skills]` | `core` (weight 3), `strong` (weight 2), `familiar` (weight 1) lists of skill names |
+| `[aliases]` | a skill name mapped to other spellings |
+
+```toml
+country = "JP"
+tz = 9
+accept_onsite_in = ["Osaka", "大阪", "大阪府", "大阪市"]
+years = 7
+roles = ["frontend", "fullstack", "software", "product_engineer", "mobile", "ai_engineering", "design_engineer"]
+avoid_seniority = ["intern", "junior", "executive"]
+min_verdict = "maybe"
+posted_within_days = 45
+min_score = 3
+
+[skills]
+core = ["React", "TypeScript", "Next.js"]
+strong = ["Spring Boot", "Node.js"]
+familiar = ["Python"]
+
+[aliases]
+"Next.js" = ["nextjs"]
+```
+
+(The skill lists above are shortened; the template carries the full CV.)
+
+Scoring: a skill whose name or an alias appears in the job title adds twice
+its weight; one found only in the description or tech tags adds its weight
+once; each skill counts once. Matching is case-insensitive and whole-word
+(`Java` does not match `JavaScript`) and allows a plural `s`. Jobs scoring
+below `min_score` are dropped; ties go to the better verdict, then the newest
+job. `loker match` flags (`--min-score`, `--min-verdict`, `--posted-within`)
+override the profile for one run.
 
 ## Secrets and providers
 
 None is required: without them loker runs fully offline.
 Optional providers read their key from the environment, never from
-config.toml, and `secretspec.toml` declares them, so any secretspec
-provider (keyring, 1Password, a file, ...) can supply them:
+config.toml:
 
 ```toml
 [providers.local] # in config.toml: a role classifier built into loker; no key, offline
@@ -76,10 +128,6 @@ provider (keyring, 1Password, a file, ...) can supply them:
 model = "typesafe/jev-1.14-20261014"   # or "cloudflare/clef", "cloudflare/clef-flash", "google/gemini-decision-1"
 escalate_below = 0.70   # with [providers.local]: ask the remote model only below this local confidence
 # [providers.jev] is the old name of [providers.decisions] and still works (not both at once)
-```
-
-```sh
-secretspec run -- loker ingest --all   # in the repo; elsewhere add --file /path/to/secretspec.toml
 ```
 
 Board discovery by web search reads `EXA_API_KEY` or `PARALLEL_API_KEY`; see

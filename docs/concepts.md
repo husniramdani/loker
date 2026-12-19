@@ -18,8 +18,8 @@ aggregators that require attribution (Remote OK, Jobicy) get their link.
 
 Search reads level, years, visa and eligibility from columns written with
 each job, not from the description, so a search costs a few microseconds per
-matching job and the page itself costs the same at any size (`eval/scale`:
-a median of 0.7 s over 305k jobs). When the rules that read them change, the
+matching job and the page itself costs the same at any size (measured
+upstream: a median of 0.7 s over 305k jobs). When the rules that read them change, the
 next command re-reads every stored job once before it answers, about
 0.3 ms a job.
 
@@ -52,9 +52,10 @@ it.
 
 On-site and hybrid jobs are `no` unless the viewer accepts that city. Pass
 `--accept-onsite <city>` (repeatable or comma-separated, e.g.
-`--accept-onsite "Jakarta Selatan"`) with `--country`; the JSON and MCP
-spelling is `acceptOnsiteIn`. It matches the city name the source gives,
-case-insensitively.
+`--accept-onsite Osaka`) with `--country`; the JSON and MCP spelling is
+`acceptOnsiteIn`, and profile.toml's is `accept_onsite_in`. An accepted city
+matches when it equals the job's on-site location or any comma-separated part
+of it, case-insensitively: `Osaka` accepts `Osaka` and `Osaka, Japan`.
 
 ## Jobs close
 

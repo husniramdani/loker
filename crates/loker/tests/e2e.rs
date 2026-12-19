@@ -1365,6 +1365,93 @@ fn pipeline_end_to_end() {
 }
 
 #[test]
+fn match_ranks_jobs_by_the_profile_skills() {
+    let stub = stub();
+    let home = Home::new("match", &stub);
+    for s in ORDER {
+        home.ingest(s);
+    }
+
+    let missing = home.run(&["match"]);
+    assert!(!missing.status.success());
+    assert!(
+        String::from_utf8_lossy(&missing.stderr).contains("loker profile init"),
+        "without a profile, match says how to write one"
+    );
+    assert!(home.run(&["profile", "init"]).status.success());
+    let shown = home.run(&["profile", "show"]);
+    assert!(shown.status.success());
+    assert!(String::from_utf8_lossy(&shown.stdout).contains("JP"));
+    assert!(
+        !home.run(&["profile", "init"]).status.success(),
+        "init never overwrites a profile"
+    );
+
+    let profile = home.dir.join("profile.toml");
+    let write = |extra: &str| {
+        std::fs::write(
+            &profile,
+            format!(
+                "country = \"ID\"\ntz = 7\nmin_score = 2\n{extra}\n[skills]\n\
+                 core = [\"React\"]\nstrong = [\"TypeScript\", \"APIs\"]\nfamiliar = [\"Rust\"]\n"
+            ),
+        )
+        .unwrap();
+    };
+    write("");
+    let r = home.json(&["match", "--json"]);
+    let fits: Vec<(&str, u64, Vec<&str>)> = r["jobs"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|m| {
+            (
+                m["job"]["title"].as_str().unwrap(),
+                m["score"].as_u64().unwrap(),
+                m["matched"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|s| s.as_str().unwrap())
+                    .collect(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        fits,
+        [
+            ("Frontend Engineer", 5, vec!["React", "TypeScript"]),
+            ("Backend Engineer", 2, vec!["APIs"]),
+        ],
+        "best fit first; jobs naming no skill, or only Rust (1 < min_score 2), are left out: {r:#}"
+    );
+    assert_eq!(r["jobs"][0]["job"]["eligible"]["kind"], "yes");
+    assert_eq!(
+        home.mcp_call("match_jobs", json!({}))["structuredContent"],
+        r,
+        "match: CLI and MCP differ"
+    );
+    let text = home.run(&["match"]);
+    assert!(String::from_utf8_lossy(&text.stdout).contains("fit 5: React, TypeScript"));
+    let none = home.json(&["match", "--min-score", "6", "--json"]);
+    assert_eq!(none["total"], 0);
+
+    write("avoid_seniority = [\"senior\"]");
+    let r = home.json(&["match", "--titles", "--json"]);
+    let titles: Vec<&str> = r["jobs"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|m| m["job"]["title"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        titles,
+        ["Frontend Engineer"],
+        "the senior Backend Engineer is avoided: {r:#}"
+    );
+}
+
+#[test]
 fn ycombinator_reads_the_sitemap_then_each_company_page() {
     let stub = stub();
     let home = Home::new("yc", &stub);

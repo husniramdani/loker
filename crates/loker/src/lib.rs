@@ -6,13 +6,14 @@ use std::sync::OnceLock;
 
 use loker_core::api::{
     self, CONTRACT_VERSION, DiscoverParams, DiscoverReport, DoctorReport, Error, GetJobsParams,
-    GetJobsResult, IngestAllReport, IngestParams, RoleEnrichReport, RolesResult, SearchParams,
-    SearchResult, SourcesEval, Stats, VerifyParams, VerifyReport,
+    GetJobsResult, IngestAllReport, IngestParams, MatchParams, MatchResult, RoleEnrichReport,
+    RolesResult, SearchParams, SearchResult, SourcesEval, Stats, VerifyParams, VerifyReport,
 };
 use loker_core::board::Board;
 use loker_core::config::{self, Config, DecisionsConfig};
 use loker_core::home::db_path;
 use loker_core::model::IngestStats;
+use loker_core::profile::{self, Profile};
 use loker_core::role_model::{self, LocalRoleModel};
 use loker_core::store::Store;
 use loker_sources::HttpClient;
@@ -38,6 +39,21 @@ impl App {
 
     pub async fn get_jobs(&self, p: GetJobsParams) -> api::Result<GetJobsResult> {
         api::get_jobs(&self.store, p).await
+    }
+
+    pub async fn match_jobs(&self, p: MatchParams) -> api::Result<MatchResult> {
+        api::match_jobs(&self.store, &self.profile()?, p).await
+    }
+
+    pub fn profile(&self) -> api::Result<Profile> {
+        profile::load(&self.home)
+            .map_err(|e| Error::Invalid(format!("{e:#}")))?
+            .ok_or_else(|| {
+                Error::Invalid(format!(
+                    "no {}: `loker profile init` writes one from the CV",
+                    profile::path(&self.home).display()
+                ))
+            })
     }
 
     pub fn list_roles(&self) -> RolesResult {
@@ -316,6 +332,8 @@ pub fn contract_schemas() -> Vec<(&'static str, serde_json::Value)> {
         ("search_result.json", schema!(SearchResult)),
         ("get_jobs_params.json", schema!(GetJobsParams)),
         ("get_jobs_result.json", schema!(GetJobsResult)),
+        ("match_params.json", schema!(MatchParams)),
+        ("match_result.json", schema!(MatchResult)),
         ("list_roles_result.json", schema!(RolesResult)),
         ("role_enrich_report.json", schema!(RoleEnrichReport)),
         ("stats.json", schema!(Stats)),

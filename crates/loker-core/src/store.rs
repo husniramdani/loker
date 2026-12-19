@@ -182,6 +182,14 @@ pub struct Candidate {
     pub eligibility: String,
 }
 
+pub struct MatchText {
+    pub id: String,
+    pub title: String,
+    pub body: String,
+    pub seniority: Option<crate::model::Seniority>,
+    pub posted: Option<String>,
+}
+
 type SqliteQuery<'q> = sqlx::query::Query<'q, sqlx::Sqlite, sqlx::sqlite::SqliteArguments>;
 
 impl SearchFilter {
@@ -921,6 +929,39 @@ impl Store {
             .map(|j| (j.id.clone(), j))
             .collect();
         Ok(ids.iter().map(|id| found.remove(id)).collect())
+    }
+
+    pub async fn match_texts(&self, ids: &[String]) -> anyhow::Result<Vec<MatchText>> {
+        let rows = sqlx::query(
+            "SELECT c.id, c.seniority, c.posted,
+                    json_extract(c.job, '$.title') AS title,
+                    coalesce(json_extract(c.job, '$.descriptionMd'), '') AS description,
+                    coalesce(json_extract(c.job, '$.techTags'), '[]') AS tags
+             FROM canonical_jobs c WHERE c.id IN (SELECT value FROM json_each(?1))",
+        )
+        .bind(serde_json::to_string(ids)?)
+        .fetch_all(&self.pool)
+        .await?;
+        rows.iter()
+            .map(|r| -> anyhow::Result<MatchText> {
+                let tags: Vec<String> = serde_json::from_str(&r.get::<String, _>("tags"))?;
+                let mut body: String = r.get("description");
+                for tag in tags {
+                    body.push('\n');
+                    body.push_str(&tag);
+                }
+                Ok(MatchText {
+                    id: r.get("id"),
+                    title: r.get::<Option<String>, _>("title").unwrap_or_default(),
+                    body,
+                    seniority: r
+                        .get::<Option<String>, _>("seniority")
+                        .map(|s| serde_json::from_value(serde_json::Value::String(s)))
+                        .transpose()?,
+                    posted: r.get("posted"),
+                })
+            })
+            .collect()
     }
 
     pub async fn role_questions(

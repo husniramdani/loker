@@ -75,9 +75,12 @@ pub fn eligible_for(e: &Eligibility, v: &Viewer) -> Verdict {
             };
             match &e.onsite_city {
                 Some(city)
-                    if v.accept_onsite_in
-                        .iter()
-                        .any(|a| a.eq_ignore_ascii_case(city)) =>
+                    if v.accept_onsite_in.iter().any(|a| {
+                        a.eq_ignore_ascii_case(city.trim())
+                            || city
+                                .split(',')
+                                .any(|part| a.eq_ignore_ascii_case(part.trim()))
+                    }) =>
                 {
                     (Yes, format!("{city}, accepted onsite"))
                 }

@@ -1,8 +1,8 @@
 use std::sync::Arc;
 
 use loker_core::api::{
-    GetJobsParams, GetJobsResult, RolesResult, SearchParams, SearchResult, SourcesEval, Stats,
-    VerifyParams, VerifyReport,
+    GetJobsParams, GetJobsResult, MatchParams, MatchResult, RolesResult, SearchParams,
+    SearchResult, SourcesEval, Stats, VerifyParams, VerifyReport,
 };
 use rmcp::handler::server::wrapper::{Json, Parameters};
 use rmcp::{ServerHandler, ServiceExt, tool, tool_handler, tool_router};
@@ -16,6 +16,28 @@ pub struct LokerMcp {
 
 #[tool_router]
 impl LokerMcp {
+    #[tool(
+        description = "Jobs that fit the user's CV profile (profile.toml: country, tz, on-site cities, \
+                       years, roles, avoided levels, skills), best fit first. Each job has a `score` (the \
+                       weights of the profile skills it names: core 3, strong 2, familiar 1, doubled when in \
+                       the title), the `matched` skills, and `job` as `search_jobs` returns it, with the verdict \
+                       for the profile's country. Prefer this to `search_jobs` when looking for jobs for the \
+                       user: the profile already carries where they can work from. `q` narrows by words; \
+                       `minScore`, `minVerdict` and `postedWithinDays` override the profile for one call. \
+                       Browse with `view: \"compact\"` or `\"titles\"`, then `get_jobs` for the picks.",
+        annotations(read_only_hint = true)
+    )]
+    async fn match_jobs(
+        &self,
+        Parameters(p): Parameters<MatchParams>,
+    ) -> Result<Json<MatchResult>, String> {
+        self.app
+            .match_jobs(p)
+            .await
+            .map(Json)
+            .map_err(|e| e.to_string())
+    }
+
     #[tool(
         description = "Full details (eligibility evidence, pay, tags, every source) for job ids from \
                        `search_jobs`, with the viewer's verdict when `country` is given; `acceptOnsiteIn` accepts \
@@ -122,7 +144,9 @@ impl LokerMcp {
 
 #[tool_handler(
     name = "loker",
-    instructions = "Job search over loker's local store. Pass the viewer's `country` and `tz` to \
+    instructions = "Job search over loker's local store. For the user's own job hunt, start with \
+                    `match_jobs`: it reads their CV profile (where they live, years, roles, skills) and \
+                    ranks jobs by fit. For other searches, pass the viewer's `country` and `tz` to \
                     `search_jobs` so each job carries an eligibility verdict with a reason; \
                     `unknown` means the posting doesn't say, not that the viewer is excluded. \
                     Browse with `view: \"compact\"` or `\"titles\"` and get full details for the picks with \

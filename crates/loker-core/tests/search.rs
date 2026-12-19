@@ -536,6 +536,8 @@ async fn accepted_onsite_cities_make_office_jobs_yes() {
     let jobs = [
         office("onsite", "Onsite Engineer", Scope::Onsite, "Jakarta"),
         office("hybrid", "Hybrid Engineer", Scope::Hybrid, "Bandung"),
+        office("part", "Part Engineer", Scope::Onsite, "Jakarta, Indonesia"),
+        office("south", "South Engineer", Scope::Onsite, "Jakarta Selatan"),
         job(
             "jobicy",
             "remote",
@@ -567,9 +569,11 @@ async fn accepted_onsite_cities_make_office_jobs_yes() {
         found(search_jobs(&s, p(&[" jakarta ", "  "])).await.unwrap()),
         BTreeSet::from([
             ("Onsite Engineer".into(), Some(VerdictKind::Yes)),
+            ("Part Engineer".into(), Some(VerdictKind::Yes)),
             ("Remote Engineer".into(), Some(VerdictKind::Yes)),
         ]),
-        "an accepted on-site city is yes (with whitespace trimmed) and its hybrid neighbor is no"
+        "an accepted on-site city is yes (with whitespace trimmed), also as one comma-separated \
+         part of the location; a longer name and its hybrid neighbor are no"
     );
     assert_eq!(
         found(search_jobs(&s, p(&["BANDUNG"])).await.unwrap()),
@@ -608,6 +612,8 @@ async fn accepted_onsite_cities_make_office_jobs_yes() {
         BTreeMap::from([
             ("Onsite Engineer".to_string(), Some(VerdictKind::Yes)),
             ("Hybrid Engineer".to_string(), Some(VerdictKind::No)),
+            ("Part Engineer".to_string(), Some(VerdictKind::Yes)),
+            ("South Engineer".to_string(), Some(VerdictKind::No)),
             ("Remote Engineer".to_string(), Some(VerdictKind::Yes)),
         ]),
         "get_jobs keeps the mismatched city with a no verdict"

@@ -1,0 +1,93 @@
+{
+  "$defs": {
+    "MinVerdict": {
+      "description": "The weakest verdict a search keeps.",
+      "enum": [
+        "yes",
+        "maybe"
+      ],
+      "type": "string"
+    },
+    "View": {
+      "description": "How much of each job a search returns.",
+      "oneOf": [
+        {
+          "enum": [
+            "full",
+            "compact"
+          ],
+          "type": "string"
+        },
+        {
+          "const": "titles",
+          "description": "Id, title, company, level and verdict: about 70 characters a job, for\nscanning many.",
+          "type": "string"
+        }
+      ]
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "`match_jobs`: every active job that fits the profile in profile.toml,\nranked by how many of its skills the job asks for. The profile supplies the\nviewer (country, tz, accepted on-site cities), years, roles, avoided levels\nand defaults for the fields below.",
+  "properties": {
+    "limit": {
+      "description": "Maximum results, default 20, from 1 to 100.",
+      "format": "uint32",
+      "minimum": 0,
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "minScore": {
+      "description": "Drop jobs scoring below this (default: the profile's `min_score`). A\nskill counts its weight (core 3, strong 2, familiar 1), twice when it is\nin the title.",
+      "format": "uint32",
+      "minimum": 0,
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "minVerdict": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/MinVerdict"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Keep only jobs whose verdict is at least this good (default: the\nprofile's `min_verdict`)."
+    },
+    "offset": {
+      "description": "Skip this many results (for the next page, pass the previous `nextOffset`).",
+      "format": "uint32",
+      "minimum": 0,
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "postedWithinDays": {
+      "description": "Keep only jobs posted in the last this many days (default: the\nprofile's `posted_within_days`); undated jobs are dropped.",
+      "format": "uint32",
+      "minimum": 0,
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "q": {
+      "default": "",
+      "description": "Optional words that narrow the candidates by full-text search (any\nword); empty considers every job the profile's filters keep.",
+      "type": "string"
+    },
+    "view": {
+      "$ref": "#/$defs/View",
+      "default": "full",
+      "description": "`full` (default), `compact` or `titles`, as in `search_jobs`."
+    }
+  },
+  "title": "MatchParams",
+  "type": "object"
+}

@@ -148,7 +148,7 @@
   "properties": {
     "acceptOnsiteIn": {
       "default": [],
-      "description": "On-site or hybrid jobs in these cities are acceptable to the viewer: an\nexact, case-insensitive city name from the job's `eligibility.onsiteCity`.\nNeeds `country`.",
+      "description": "On-site or hybrid jobs in these cities are acceptable to the viewer: a\ncase-insensitive city name equal to the job's `eligibility.onsiteCity`\nor to one of its comma-separated parts (\"Osaka\" accepts \"Osaka, Japan\").\nNeeds `country`.",
       "items": {
         "type": "string"
       },

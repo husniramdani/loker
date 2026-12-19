@@ -4,8 +4,9 @@ use clap::{Parser, Subcommand};
 use loker::App;
 use loker_core::api::{
     BoardTally, CheckStatus, DiscoverParams, DiscoverReport, DoctorReport, GetJobsParams,
-    GetJobsResult, Hit, IngestAllReport, IngestParams, MinVerdict, RoleEnrichReport, SearchHit,
-    SearchParams, SearchResult, Sort, SourcesEval, VerifyParams, VerifyReport, View,
+    GetJobsResult, Hit, IngestAllReport, IngestParams, MatchParams, MatchResult, MinVerdict,
+    RoleEnrichReport, SearchHit, SearchParams, SearchResult, Sort, SourcesEval, VerifyParams,
+    VerifyReport, View,
 };
 use loker_core::home::loker_home;
 use loker_core::model::Seniority;
@@ -101,6 +102,40 @@ enum Command {
         /// Print the contract JSON (identical to MCP structured content).
         #[arg(long)]
         json: bool,
+    },
+    /// Jobs that fit your CV profile (profile.toml), best fit first.
+    Match {
+        /// Optional words that narrow the candidates (any word matches).
+        query: Vec<String>,
+        /// Maximum results, default 20, from 1 to 100.
+        #[arg(long)]
+        limit: Option<u32>,
+        /// Skip this many results (the previous page's "next offset").
+        #[arg(long)]
+        offset: Option<u32>,
+        /// Drop jobs scoring below this (default: the profile's min_score).
+        #[arg(long)]
+        min_score: Option<u32>,
+        /// Weakest verdict to keep (default: the profile's min_verdict).
+        #[arg(long, value_parser = ["yes", "maybe"])]
+        min_verdict: Option<String>,
+        /// Keep only jobs posted in the last this many days (default: the profile's posted_within_days).
+        #[arg(long, value_name = "DAYS")]
+        posted_within: Option<u32>,
+        /// Return only id, title, company, link, scope, level, pay, years, date and verdict.
+        #[arg(long)]
+        compact: bool,
+        /// Return only id, title, company, level and verdict.
+        #[arg(long, conflicts_with = "compact")]
+        titles: bool,
+        /// Print the contract JSON (identical to MCP structured content).
+        #[arg(long)]
+        json: bool,
+    },
+    /// Your CV profile in $LOKER_HOME/profile.toml: where you can work, what you know.
+    Profile {
+        #[command(subcommand)]
+        command: ProfileCommand,
     },
     /// Show full details for job ids from a search.
     Get {
@@ -201,6 +236,14 @@ enum Command {
 #[derive(Subcommand)]
 enum SkillCommand {
     /// Print the skill (a SKILL.md) for an agent to read or save.
+    Show,
+}
+
+#[derive(Subcommand)]
+enum ProfileCommand {
+    /// Write profile.toml from the CV (refuses to overwrite one).
+    Init,
+    /// Parse profile.toml and print what `loker match` will use.
     Show,
 }
 
@@ -346,6 +389,47 @@ async fn main() -> anyhow::Result<()> {
             }
             println!("{} ok", path.display());
         }
+        Command::Match {
+            query,
+            limit,
+            offset,
+            min_score,
+            min_verdict,
+            posted_within,
+            compact,
+            titles,
+            json,
+        } => {
+            let result = app
+                .match_jobs(MatchParams {
+                    q: query.join(" "),
+                    limit,
+                    offset,
+                    min_score,
+                    min_verdict: min_verdict.map(|v| match v.as_str() {
+                        "yes" => MinVerdict::Yes,
+                        _ => MinVerdict::Maybe,
+                    }),
+                    posted_within_days: posted_within,
+                    view: view(compact, titles),
+                })
+                .await?;
+            if json {
+                print_json(&result)?;
+            } else {
+                print_match(&result);
+            }
+        }
+        Command::Profile {
+            command: ProfileCommand::Init,
+        } => {
+            let path = loker_core::profile::init(app.home())?;
+            println!("wrote {}", path.display());
+            println!("next: edit it, then loker profile show and loker match");
+        }
+        Command::Profile {
+            command: ProfileCommand::Show,
+        } => print_profile(&app.profile()?),
         Command::Search {
             query,
             country,
@@ -391,13 +475,7 @@ async fn main() -> anyhow::Result<()> {
                         .collect::<Result<_, _>>()?,
                     experience_years: years,
                     posted_within_days: posted_within,
-                    view: if titles {
-                        View::Titles
-                    } else if compact {
-                        View::Compact
-                    } else {
-                        View::Full
-                    },
+                    view: view(compact, titles),
                     any_word,
                     sort: if sort == "newest" {
                         Sort::Newest
@@ -570,45 +648,109 @@ fn print_json(v: &impl Serialize) -> anyhow::Result<()> {
     Ok(())
 }
 
+fn view(compact: bool, titles: bool) -> View {
+    if titles {
+        View::Titles
+    } else if compact {
+        View::Compact
+    } else {
+        View::Full
+    }
+}
+
+fn print_match(r: &MatchResult) {
+    if let Some(n) = &r.notice {
+        println!("{n}");
+    }
+    for m in &r.jobs {
+        print_any_hit(&m.job);
+        println!("    fit {}: {}", m.score, m.matched.join(", "));
+    }
+    match r.next_offset {
+        Some(n) => eprintln!(
+            "{} of {} matching job(s); more with --offset {n}",
+            r.count, r.total
+        ),
+        None => eprintln!("{} of {} matching job(s)", r.count, r.total),
+    }
+}
+
+fn print_profile(p: &loker_core::profile::Profile) {
+    let list = |v: &[String]| {
+        if v.is_empty() {
+            "-".to_string()
+        } else {
+            v.join(", ")
+        }
+    };
+    let roles: Vec<String> = p.roles.iter().map(id_str).collect();
+    let avoid: Vec<String> = p.avoid_seniority.iter().map(id_str).collect();
+    let tz = p.tz.map_or("-".to_string(), |t| format!("UTC{t:+}"));
+    println!("country             {}", p.country);
+    println!("tz                  {tz}");
+    println!("on-site in          {}", list(&p.accept_onsite_in));
+    println!(
+        "years               {}",
+        p.years.map_or("-".to_string(), |y| y.to_string())
+    );
+    println!("roles               {}", list(&roles));
+    println!("avoid levels        {}", list(&avoid));
+    println!("min verdict         {}", id_str(p.min_verdict));
+    println!(
+        "posted within       {}",
+        p.posted_within_days
+            .map_or("-".to_string(), |d| format!("{d} days"))
+    );
+    println!("min score           {}", p.min_score);
+    println!("core skills (3)     {}", list(&p.skills.core));
+    println!("strong skills (2)   {}", list(&p.skills.strong));
+    println!("familiar skills (1) {}", list(&p.skills.familiar));
+    println!("aliases             {} skill(s)", p.aliases.len());
+}
+
+fn print_any_hit(hit: &Hit) {
+    match hit {
+        Hit::Full(hit) => print_hit(hit),
+        Hit::Compact(c) => {
+            let elig = match &c.eligible {
+                Some(v) => format!("{}: {}", format!("{:?}", v.kind).to_lowercase(), v.reason),
+                None => format!("{:?}", c.scope).to_lowercase(),
+            };
+            let pay = c.pay.as_deref().unwrap_or("pay n/a");
+            let yrs = years_text(c.min_years);
+            println!(
+                "{}  {} — {}{}{}\n    {elig} · {pay}{yrs}\n    {}",
+                c.id,
+                c.title,
+                c.company,
+                about(c.seniority, &c.roles, &c.modifiers),
+                partial_mark(c.partial),
+                c.url
+            );
+        }
+        Hit::Titles(t) => {
+            let verdict = t
+                .verdict
+                .map(|v| format!(" · {}", format!("{v:?}").to_lowercase()))
+                .unwrap_or_default();
+            println!(
+                "{}  {} — {}{}{verdict}{}",
+                t.id,
+                t.title,
+                t.company,
+                about(t.seniority, &t.roles, &t.modifiers),
+                partial_mark(t.partial)
+            );
+        }
+    }
+}
+
 fn print_search(r: &SearchResult) {
     if let Some(n) = &r.notice {
         println!("{n}");
     }
     for hit in &r.jobs {
-        match hit {
-            Hit::Full(hit) => print_hit(hit),
-            Hit::Compact(c) => {
-                let elig = match &c.eligible {
-                    Some(v) => format!("{}: {}", format!("{:?}", v.kind).to_lowercase(), v.reason),
-                    None => format!("{:?}", c.scope).to_lowercase(),
-                };
-                let pay = c.pay.as_deref().unwrap_or("pay n/a");
-                let yrs = years_text(c.min_years);
-                println!(
-                    "{}  {} — {}{}{}\n    {elig} · {pay}{yrs}\n    {}",
-                    c.id,
-                    c.title,
-                    c.company,
-                    about(c.seniority, &c.roles, &c.modifiers),
-                    partial_mark(c.partial),
-                    c.url
-                );
-            }
-            Hit::Titles(t) => {
-                let verdict = t
-                    .verdict
-                    .map(|v| format!(" · {}", format!("{v:?}").to_lowercase()))
-                    .unwrap_or_default();
-                println!(
-                    "{}  {} — {}{}{verdict}{}",
-                    t.id,
-                    t.title,
-                    t.company,
-                    about(t.seniority, &t.roles, &t.modifiers),
-                    partial_mark(t.partial)
-                );
-            }
-        }
+        print_any_hit(hit);
     }
     let verdicts = r
         .verdicts
