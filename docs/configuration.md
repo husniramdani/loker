@@ -40,6 +40,9 @@ pages = 3              # 55 jobs per page; each job adds one detail request
 [[sources]]
 id = "glints"          # Glints, Indonesian jobs: sitemap files plus recent search; reuses unchanged details
 pages = 1              # 100 jobs per sitemap file; first run also checks ~750 recent jobs
+
+[[sources]]
+id = "japandev"        # Japan Dev: jobs at companies in Japan with remote policy, Japanese level and visa support
 ```
 
 config.toml holds intent (which sources, with what parameters); what

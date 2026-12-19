@@ -29,7 +29,7 @@ struct Cli {
 enum Command {
     /// Fetch a source once and store what it returns (or every configured source with --all).
     Ingest {
-        /// Source: himalayas, jobicy, remoteok, weworkremotely, lokerid, dealls, glints, workable, ycombinator, greenhouse:<board>, ashby:<board>, lever:<site>, recruitee:<board>, smartrecruiters:<company>, workable:<account>.
+        /// Source: himalayas, jobicy, remoteok, weworkremotely, lokerid, dealls, glints, japandev, workable, ycombinator, greenhouse:<board>, ashby:<board>, lever:<site>, recruitee:<board>, smartrecruiters:<company>, workable:<account>.
         #[arg(required_unless_present = "all")]
         source: Option<String>,
         /// Every enabled source in config.toml; exits non-zero if any fails.
@@ -254,7 +254,7 @@ enum ProfileCommand {
 enum ConfigCommand {
     /// Write a starting config.toml (refuses to overwrite one).
     Init {
-        /// Where you are (ISO code): turns on Himalayas' and Workable's search for it, plus local sources where available (ID: Loker.id, Dealls, Glints).
+        /// Where you are (ISO code): turns on Himalayas' and Workable's search for it, plus local sources where available (ID: Loker.id, Dealls, Glints; JP: Japan Dev).
         #[arg(long)]
         country: Option<String>,
     },

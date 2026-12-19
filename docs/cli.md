@@ -8,6 +8,7 @@ stands in for `loker`.
 
 ```sh
 loker config init --country ID         # starter sources, with Himalayas, Workable, Loker.id, Dealls and Glints for Indonesia
+loker config init --country JP         # starter sources, with Himalayas, Workable and Japan Dev for Japan
 loker profile init                     # writes $LOKER_HOME/profile.toml from the built-in CV template; never overwrites
 loker profile show                     # summary: country, tz, on-site cities, years, roles, skills per tier; errors if missing or invalid
 loker ingest --all                     # fetch them all (without a config: the starter sources)
@@ -24,6 +25,7 @@ loker ingest remoteok                  # also: jobicy, weworkremotely
 loker ingest lokerid --pages 3         # Loker.id, the Indonesian job board: on-site, hybrid and remote
 loker ingest dealls --pages 3          # Dealls, Indonesian jobs: 55 listings per page, one detail request each
 loker ingest glints --pages 1          # Glints, Indonesian jobs: newest sitemap files (100 each) plus recent search; reuses unchanged details
+loker ingest japandev                  # Japan Dev, jobs at companies in Japan: one list request, one detail request per new or changed job
 loker ingest workable --country PH     # Workable's search, remote jobs; opt-in (not a published API)
 loker ingest ycombinator --pages 50    # YC's whole board: a sitemap, then one request per company (~2 h)
 ```

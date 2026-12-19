@@ -17,8 +17,8 @@ upstream, `loker match` ranks jobs by how well they fit my CV.
   fits by how many of my skills it asks for.
 - **One job, not five listings.** The same role on an aggregator and on the
   company's own board becomes one job that keeps every source's link.
-- **Many sources.** Himalayas, Jobicy, Remote OK, We Work Remotely, Loker.id,
-  Dealls, Glints and Y Combinator's board, plus any company's Ashby,
+- **Many sources.** Himalayas, Jobicy, Remote OK, We Work Remotely, Japan Dev,
+  Loker.id, Dealls, Glints and Y Combinator's board, plus any company's Ashby,
   Greenhouse, Lever, Recruitee, SmartRecruiters or Workable board.
 - **It finds the boards too.** `loker discover` reads Common Crawl (and
   optionally web search) for company boards and checks which are live.

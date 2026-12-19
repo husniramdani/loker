@@ -247,6 +247,12 @@ pub fn template(country: Option<&str>) -> String {
             "# [[sources]]\n# id = \"workable\"\n# pages = 10           # 20 jobs per page\n# country = \"PH\"       # only jobs Workable places in this country",
             &format!("[[sources]]\nid = \"workable\"\npages = 10             # 20 jobs per page\ncountry = \"{c}\"         # only jobs Workable places in this country"),
         );
+    if c == "JP" {
+        return text.replace(
+            "# [[sources]]\n# id = \"japandev\"",
+            "[[sources]]\nid = \"japandev\"",
+        );
+    }
     if c == "ID" {
         text.replace(
             "# [[sources]]\n# id = \"lokerid\"\n# pages = 3            # 21 jobs per page; at most 20 pages without a login",
@@ -342,6 +348,12 @@ id = "weworkremotely"
 # id = "glints"
 # pages = 1            # 100 jobs per sitemap file; first run also checks ~750 recent jobs
 
+# Japan Dev: engineering jobs at companies in Japan, with each job's remote
+# policy, Japanese level and visa support. One request lists every job; each
+# new or changed job adds one detail request.
+# [[sources]]
+# id = "japandev"
+
 # Workable's job search across every company on Workable: remote jobs only.
 # Not a published API (the one jobs.workable.com uses), so it is opt-in.
 # [[sources]]
@@ -399,6 +411,10 @@ mod tests {
         assert!(c.sources.iter().all(|s| s.id != "lokerid"));
         assert!(c.sources.iter().all(|s| s.id != "dealls"));
         assert!(c.sources.iter().all(|s| s.id != "glints"));
+        assert!(c.sources.iter().all(|s| s.id != "japandev"));
+        let jp: super::Config = toml::from_str(&super::template(Some("JP"))).unwrap();
+        assert!(jp.sources.iter().any(|s| s.id == "japandev"));
+        assert!(jp.sources.iter().all(|s| s.id != "lokerid"));
         let id: super::Config = toml::from_str(&super::template(Some("ID"))).unwrap();
         assert!(id.sources.iter().any(|s| s.id == "lokerid"));
         assert!(id.sources.iter().any(|s| s.id == "dealls"));

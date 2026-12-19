@@ -323,6 +323,23 @@ fn route(target: &str, shrink: bool) -> (&'static str, Value) {
         ),
         "/v1/job-portal/job/public/slug/data-entry-86" => ("200 OK", dealls_detail(0)),
         "/v1/job-portal/job/public/slug/graphic-design-intern-2" => ("200 OK", dealls_detail(1)),
+        "/api/v1/jobs" if query.contains("limit=") => (
+            "200 OK",
+            json!({ "data": japandev_jobs().into_iter()
+                .map(|mut j| {
+                    j.as_object_mut().unwrap().remove("raw_content");
+                    json!({ "id": j["id"].to_string(), "type": "job_lite", "attributes": j })
+                })
+                .collect::<Vec<_>>() }),
+        ),
+        "/api/v1/jobs/acme-kk-frontend-engineer-ab12cd" => (
+            "200 OK",
+            json!({ "data": { "id": "11", "type": "job", "attributes": japandev_jobs()[0] } }),
+        ),
+        "/api/v1/jobs/globex-jp-backend-engineer-ef34gh" => (
+            "200 OK",
+            json!({ "data": { "id": "12", "type": "job", "attributes": japandev_jobs()[1] } }),
+        ),
         "/sitemap_index.xml" => ("200 OK", Value::String(glints_sitemap_index())),
         "/sitemap_job_id_1.xml" => ("200 OK", Value::String(glints_sitemap_file())),
         "/api/v2-alc/graphql" => ("200 OK", glints_recent()),
@@ -331,6 +348,115 @@ fn route(target: &str, shrink: bool) -> (&'static str, Value) {
         "/api/v2/job/bad00000-0000-4000-8000-000000000000" => ("200 OK", glints_detail(2)),
         _ => ("404 Not Found", json!({})),
     }
+}
+
+fn japandev_jobs() -> Vec<Value> {
+    let company = |name: &str, slug: &str| json!({ "id": 1, "name": name, "slug": slug });
+    vec![
+        json!({
+            "id": 11, "title": "Frontend Engineer", "slug": "acme-kk-frontend-engineer-ab12cd",
+            "location": "Osaka", "application_url": null,
+            "salary_min": 7000000, "salary_max": 10000000,
+            "skills": [{ "name": "React" }, { "name": "Typescript" }],
+            "published_at": "2026-12-01T01:00:00.000Z", "updated_at": "2026-12-02T01:00:00.000Z",
+            "remote_level": "remote_level_partial", "candidate_location": "candidate_location_anywhere",
+            "japanese_level_enum": "japanese_level_not_required",
+            "english_level_enum": "english_level_business_level",
+            "is_internship": false, "seniority_level": "seniority_level_mid_level",
+            "employment_type": "employment_type_full_time", "sponsors_visas": "sponsors_visas_yes",
+            "is_deleted": false, "published": true,
+            "raw_content": "<p>Build our React app in Osaka. No Japanese required.</p>",
+            "company": company("Acme KK", "acme-kk")
+        }),
+        json!({
+            "id": 12, "title": "Backend Engineer", "slug": "globex-jp-backend-engineer-ef34gh",
+            "location": "Remote", "application_url": "https://globex.example/careers/12",
+            "salary_min": null, "salary_max": null, "skills": [],
+            "published_at": "2026-12-03T01:00:00.000Z", "updated_at": "2026-12-03T01:00:00.000Z",
+            "remote_level": "remote_level_full_worldwide", "candidate_location": "candidate_location_anywhere",
+            "japanese_level_enum": "japanese_level_business_level",
+            "english_level_enum": "english_level_fluent",
+            "is_internship": false, "seniority_level": null, "employment_type": null,
+            "sponsors_visas": null, "is_deleted": false, "published": true,
+            "raw_content": "<p>Go services. Business-level Japanese.</p>",
+            "company": company("Globex Japan", "globex-jp")
+        }),
+    ]
+}
+
+#[test]
+fn japandev_end_to_end() {
+    let stub = stub();
+    let home = Home::new("japandev", &stub);
+    let first = home.ingest("japandev");
+    assert_eq!(
+        (first["new"].as_u64(), first["skipped"].as_u64()),
+        (Some(2), Some(0)),
+        "{first}"
+    );
+    let again = home.ingest("japandev");
+    assert_eq!(
+        (again["new"].as_u64(), again["updated"].as_u64()),
+        (Some(0), Some(0)),
+        "unchanged jobs keep their stored detail: {again}"
+    );
+
+    let r = home.json(&[
+        "search",
+        "--country",
+        "JP",
+        "--tz",
+        "9",
+        "--accept-onsite",
+        "Osaka",
+        "--json",
+    ]);
+    let by_title = |t: &str| {
+        r["jobs"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|j| j["title"] == t)
+            .unwrap_or_else(|| panic!("{t} missing: {r:#}"))
+            .clone()
+    };
+    let osaka = by_title("Frontend Engineer");
+    assert_eq!(
+        (
+            &osaka["eligibility"]["scope"],
+            &osaka["eligibility"]["onsiteCity"],
+            &osaka["eligible"]["kind"]
+        ),
+        (&json!("hybrid"), &json!("Osaka, Japan"), &json!("yes")),
+        "a partly remote Osaka job is hybrid there, accepted by `Osaka`: {osaka:#}"
+    );
+    assert_eq!(
+        osaka["url"],
+        "https://japan-dev.com/jobs/acme-kk/acme-kk-frontend-engineer-ab12cd"
+    );
+    assert_eq!(osaka["company"], "Acme KK");
+    assert_eq!(osaka["pay"]["base"][0]["currency"], "JPY");
+    assert_eq!(osaka["visa"]["sponsorship"], "offered");
+    assert_eq!(osaka["seniority"], "mid");
+    let remote = by_title("Backend Engineer");
+    assert_eq!(
+        (&remote["eligibility"]["scope"], &remote["url"]),
+        (
+            &json!("worldwide"),
+            &json!("https://globex.example/careers/12")
+        ),
+        "fully remote worldwide; the employer's apply link wins: {remote:#}"
+    );
+
+    let elsewhere = home.json(&["search", "--country", "JP", "--json"]);
+    assert!(
+        elsewhere["jobs"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|j| j["title"] != "Frontend Engineer"),
+        "without Osaka accepted the hybrid job is not for a viewer elsewhere in Japan"
+    );
 }
 
 fn yc_sitemap() -> String {
