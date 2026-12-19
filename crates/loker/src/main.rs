@@ -76,8 +76,9 @@ enum Command {
         /// `newest` orders by posting date instead of by how well jobs match.
         #[arg(long, value_parser = ["relevance", "newest"], default_value = "relevance")]
         sort: String,
-        /// Keep only jobs whose verdict is at least this good (needs --country).
-        #[arg(long, value_parser = ["yes", "maybe"])]
+        /// Keep only jobs whose verdict is at least this good (needs --country);
+        /// `unknown` keeps all but the jobs you cannot take.
+        #[arg(long, value_parser = ["yes", "maybe", "unknown"])]
         min_verdict: Option<String>,
         /// Keep only jobs in these roles or with these modifiers, at any level
         /// (`engineering`, `backend`, `forward_deployed`); see `loker roles`.
@@ -116,8 +117,9 @@ enum Command {
         /// Drop jobs scoring below this (default: the profile's min_score).
         #[arg(long)]
         min_score: Option<u32>,
-        /// Weakest verdict to keep (default: the profile's min_verdict).
-        #[arg(long, value_parser = ["yes", "maybe"])]
+        /// Weakest verdict to keep (default: the profile's min_verdict); `unknown`
+        /// also keeps jobs whose posting doesn't say if you can apply.
+        #[arg(long, value_parser = ["yes", "maybe", "unknown"])]
         min_verdict: Option<String>,
         /// Keep only jobs posted in the last this many days (default: the profile's posted_within_days).
         #[arg(long, value_name = "DAYS")]
@@ -409,10 +411,7 @@ async fn main() -> anyhow::Result<()> {
                     limit,
                     offset,
                     min_score,
-                    min_verdict: min_verdict.map(|v| match v.as_str() {
-                        "yes" => MinVerdict::Yes,
-                        _ => MinVerdict::Maybe,
-                    }),
+                    min_verdict: min_verdict.as_deref().map(min_verdict_of),
                     posted_within_days: posted_within,
                     view: view(compact, titles),
                 })
@@ -460,10 +459,7 @@ async fn main() -> anyhow::Result<()> {
                     tz,
                     limit,
                     offset,
-                    min_verdict: min_verdict.map(|v| match v.as_str() {
-                        "yes" => MinVerdict::Yes,
-                        _ => MinVerdict::Maybe,
-                    }),
+                    min_verdict: min_verdict.as_deref().map(min_verdict_of),
                     role: role
                         .iter()
                         .map(|r| {
@@ -651,6 +647,14 @@ fn print_enrich(r: &RoleEnrichReport) {
 fn print_json(v: &impl Serialize) -> anyhow::Result<()> {
     println!("{}", serde_json::to_string_pretty(v)?);
     Ok(())
+}
+
+fn min_verdict_of(v: &str) -> MinVerdict {
+    match v {
+        "yes" => MinVerdict::Yes,
+        "unknown" => MinVerdict::Unknown,
+        _ => MinVerdict::Maybe,
+    }
 }
 
 fn view(compact: bool, titles: bool) -> View {

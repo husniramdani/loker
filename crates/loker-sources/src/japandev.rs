@@ -274,7 +274,11 @@ fn eligibility(
         Some("remote_level_none") => (Workplace::Onsite, Elsewhere::Excluded, japan, city),
         _ => {
             return Eligibility {
-                countries: japan,
+                countries: if candidates == Some("candidate_location_japan_only") {
+                    japan
+                } else {
+                    Vec::new()
+                },
                 raw: location.map(String::from),
                 ..Eligibility::unknown(Method::Source)
             };

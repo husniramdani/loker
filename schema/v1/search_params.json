@@ -2,11 +2,20 @@
   "$defs": {
     "MinVerdict": {
       "description": "The weakest verdict a search keeps.",
-      "enum": [
-        "yes",
-        "maybe"
-      ],
-      "type": "string"
+      "oneOf": [
+        {
+          "enum": [
+            "yes",
+            "maybe"
+          ],
+          "type": "string"
+        },
+        {
+          "const": "unknown",
+          "description": "Yes, maybe and unknown: the posting doesn't say, so a reader settles it.",
+          "type": "string"
+        }
+      ]
     },
     "Modifier": {
       "description": "How a job is done, whatever its role.",
@@ -194,7 +203,7 @@
           "type": "null"
         }
       ],
-      "description": "Keep only jobs whose verdict is at least this good: `yes`, or `maybe`\n(yes and maybe). Needs `country`. Without it, `unknown` jobs are kept too."
+      "description": "Keep only jobs whose verdict is at least this good: `yes`, `maybe`\n(yes and maybe), or `unknown` (all three: only jobs the viewer cannot\ntake are dropped). Needs `country`. Without it, `unknown` jobs are kept too."
     },
     "offset": {
       "description": "Skip this many results (for the next page, pass the previous `nextOffset`).",

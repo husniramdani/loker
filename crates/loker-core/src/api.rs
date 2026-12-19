@@ -66,8 +66,9 @@ pub struct SearchParams {
     pub limit: Option<u32>,
     /// Skip this many results (for the next page, pass the previous `nextOffset`).
     pub offset: Option<u32>,
-    /// Keep only jobs whose verdict is at least this good: `yes`, or `maybe`
-    /// (yes and maybe). Needs `country`. Without it, `unknown` jobs are kept too.
+    /// Keep only jobs whose verdict is at least this good: `yes`, `maybe`
+    /// (yes and maybe), or `unknown` (all three: only jobs the viewer cannot
+    /// take are dropped). Needs `country`. Without it, `unknown` jobs are kept too.
     pub min_verdict: Option<MinVerdict>,
     /// On-site or hybrid jobs in these cities are acceptable to the viewer: a
     /// case-insensitive city name equal to the job's `eligibility.onsiteCity`
@@ -122,6 +123,18 @@ pub enum Sort {
 pub enum MinVerdict {
     Yes,
     Maybe,
+    /// Yes, maybe and unknown: the posting doesn't say, so a reader settles it.
+    Unknown,
+}
+
+impl MinVerdict {
+    pub fn worst(self) -> VerdictKind {
+        match self {
+            MinVerdict::Yes => VerdictKind::Yes,
+            MinVerdict::Maybe => VerdictKind::Maybe,
+            MinVerdict::Unknown => VerdictKind::Unknown,
+        }
+    }
 }
 
 /// How much of each job a search returns.
@@ -365,8 +378,7 @@ pub async fn search_jobs(store: &Store, p: SearchParams) -> Result<SearchResult>
         ));
     }
     let worst = match p.min_verdict {
-        Some(MinVerdict::Yes) => VerdictKind::Yes,
-        Some(MinVerdict::Maybe) => VerdictKind::Maybe,
+        Some(v) => v.worst(),
         None => VerdictKind::Unknown,
     };
     let posted_after = posted_after(p.posted_within_days, "postedWithinDays")?;
@@ -477,8 +489,8 @@ pub struct MatchParams {
     /// skill counts its weight (core 3, strong 2, familiar 1), twice when it is
     /// in the title.
     pub min_score: Option<u32>,
-    /// Keep only jobs whose verdict is at least this good (default: the
-    /// profile's `min_verdict`).
+    /// Keep only jobs whose verdict is at least this good: `yes`, `maybe` or
+    /// `unknown` (default: the profile's `min_verdict`).
     pub min_verdict: Option<MinVerdict>,
     /// Keep only jobs posted in the last this many days (default: the
     /// profile's `posted_within_days`); undated jobs are dropped.
@@ -546,10 +558,7 @@ pub async fn match_jobs(
         &profile.accept_onsite_in,
     )?
     .ok_or_else(|| Error::Invalid("the profile needs a `country`".into()))?;
-    let worst = match p.min_verdict.unwrap_or(profile.min_verdict) {
-        MinVerdict::Yes => VerdictKind::Yes,
-        MinVerdict::Maybe => VerdictKind::Maybe,
-    };
+    let worst = p.min_verdict.unwrap_or(profile.min_verdict).worst();
     let min_score = p.min_score.unwrap_or(profile.min_score);
     let filter = SearchFilter {
         q: p.q.clone(),

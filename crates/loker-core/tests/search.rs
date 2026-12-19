@@ -796,8 +796,14 @@ async fn sql_filters_keep_exactly_the_jobs_the_rules_keep() {
             country: country.map(str::to_string),
             accept_onsite_in: accept_onsite_in.clone(),
             tz: country.and([None, Some(7.0), Some(-5.0)][next(3)]),
-            min_verdict: country
-                .and([None, Some(MinVerdict::Maybe), Some(MinVerdict::Yes)][next(3)]),
+            min_verdict: country.and(
+                [
+                    None,
+                    Some(MinVerdict::Maybe),
+                    Some(MinVerdict::Yes),
+                    Some(MinVerdict::Unknown),
+                ][next(4)],
+            ),
             seniority: [
                 vec![],
                 vec![Seniority::Senior],
@@ -839,7 +845,7 @@ async fn sql_filters_keep_exactly_the_jobs_the_rules_keep() {
         let worst = match p.min_verdict {
             Some(MinVerdict::Yes) => VerdictKind::Yes,
             Some(MinVerdict::Maybe) => VerdictKind::Maybe,
-            None => VerdictKind::Unknown,
+            Some(MinVerdict::Unknown) | None => VerdictKind::Unknown,
         };
         let after = p
             .posted_within_days

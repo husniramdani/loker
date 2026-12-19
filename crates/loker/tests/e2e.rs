@@ -340,6 +340,10 @@ fn route(target: &str, shrink: bool) -> (&'static str, Value) {
             "200 OK",
             json!({ "data": { "id": "12", "type": "job", "attributes": japandev_jobs()[1] } }),
         ),
+        "/api/v1/jobs/initech-web-engineer-ij56kl" => (
+            "200 OK",
+            json!({ "data": { "id": "13", "type": "job", "attributes": japandev_jobs()[2] } }),
+        ),
         "/sitemap_index.xml" => ("200 OK", Value::String(glints_sitemap_index())),
         "/sitemap_job_id_1.xml" => ("200 OK", Value::String(glints_sitemap_file())),
         "/api/v2-alc/graphql" => ("200 OK", glints_recent()),
@@ -381,6 +385,19 @@ fn japandev_jobs() -> Vec<Value> {
             "raw_content": "<p>Go services. Business-level Japanese.</p>",
             "company": company("Globex Japan", "globex-jp")
         }),
+        json!({
+            "id": 13, "title": "Web Engineer", "slug": "initech-web-engineer-ij56kl",
+            "location": "Other", "application_url": null,
+            "salary_min": null, "salary_max": null, "skills": [{ "name": "React" }],
+            "published_at": "2026-11-20T01:00:00.000Z", "updated_at": "2026-11-20T01:00:00.000Z",
+            "remote_level": null, "candidate_location": "candidate_location_anywhere",
+            "japanese_level_enum": "japanese_level_not_required",
+            "english_level_enum": null,
+            "is_internship": false, "seniority_level": null, "employment_type": null,
+            "sponsors_visas": null, "is_deleted": false, "published": true,
+            "raw_content": "<p>React for our web team.</p>",
+            "company": company("Initech", "initech")
+        }),
     ]
 }
 
@@ -391,7 +408,7 @@ fn japandev_end_to_end() {
     let first = home.ingest("japandev");
     assert_eq!(
         (first["new"].as_u64(), first["skipped"].as_u64()),
-        (Some(2), Some(0)),
+        (Some(3), Some(0)),
         "{first}"
     );
     let again = home.ingest("japandev");
@@ -520,6 +537,31 @@ fn japandev_end_to_end() {
         titles(&home.json(&["match", "--json"])).len(),
         2,
         "without [languages] nothing is filtered"
+    );
+    let open = home.json(&["match", "--min-verdict", "unknown", "--json"]);
+    let web = open["jobs"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|m| m["job"]["title"] == "Web Engineer")
+        .unwrap_or_else(|| panic!("--min-verdict unknown keeps it: {open:#}"));
+    assert_eq!(
+        (titles(&open).len(), &web["job"]["eligible"]["kind"]),
+        (3, &json!("unknown")),
+        "a job whose posting doesn't say where it can be done comes back only with unknown"
+    );
+    let search = home.json(&[
+        "search",
+        "web",
+        "--country",
+        "JP",
+        "--min-verdict",
+        "unknown",
+        "--json",
+    ]);
+    assert_eq!(
+        (&search["total"], &search["jobs"][0]["eligible"]["kind"]),
+        (&json!(1), &json!("unknown"))
     );
 
     let elsewhere = home.json(&["search", "--country", "JP", "--json"]);

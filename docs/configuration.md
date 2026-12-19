@@ -83,7 +83,7 @@ invalid.
 | `years` | years of experience; jobs asking for more are dropped |
 | `roles` | role ids from `loker roles`; only these roles are kept |
 | `avoid_seniority` | levels to drop: `intern`, `junior`, `mid`, `senior`, `lead`, `executive` |
-| `min_verdict` | `yes` or `maybe` (default `maybe`) |
+| `min_verdict` | `yes`, `maybe` or `unknown` (default `maybe`) |
 | `posted_within_days` | only jobs posted in the last N days |
 | `min_score` | lowest skill score kept (default 3) |
 | `[languages]` | languages spoken, ISO 639-1 code to `basic`, `conversational`, `business` (or `professional`), `fluent` or `native`; a language not listed is not spoken. `match` drops a job that requires a language not spoken and flags (`languageGaps`) one that asks a higher level than declared. Without the table, languages filter nothing |

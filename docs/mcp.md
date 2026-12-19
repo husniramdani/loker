@@ -56,8 +56,9 @@ restarting the server.
 | `verify_sources` | Fetch sources live, store nothing, and check each adapter's invariants |
 
 `search_jobs` takes `q`, `anyWord`, `country`, `tz`, `limit`, `offset`,
-`minVerdict`, `seniority`, `experienceYears`, `postedWithinDays`, `role`,
-`view`, `sort` and `acceptOnsiteIn` (cities; a job's on-site location is
+`minVerdict` (`yes`, `maybe`, or `unknown`: everything but `no`), `seniority`,
+`experienceYears`, `postedWithinDays`, `role`, `view`, `sort` and
+`acceptOnsiteIn` (cities; a job's on-site location is
 accepted when it equals one of them or any comma-separated part of it, so
 `Osaka` accepts `Osaka, Japan`, case-insensitive). Bad input comes back as a
 tool error the model can read and fix, such as "unknown country `Narnia`".
@@ -71,8 +72,10 @@ queries outside the profile.
 
 Params (all optional): `q` (words that narrow candidates by full-text
 search), `limit` (default 20, 1-100), `offset`, `minScore`, `minVerdict`
-(`yes` or `maybe`), `postedWithinDays`, `view` (`full`, `compact` or
-`titles`). Given values override the profile's.
+(`yes`, `maybe` or `unknown`), `postedWithinDays`, `view` (`full`, `compact` or
+`titles`). Given values override the profile's. `minVerdict: "unknown"` also
+returns jobs whose posting doesn't say where it can be done, for a reader to
+settle from the text (`get_jobs` with `includeDescription`).
 
 Result:
 

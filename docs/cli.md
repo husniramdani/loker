@@ -41,7 +41,8 @@ loker match                                     # every active job that fits pro
 loker match react typescript                    # words narrow the candidates by full-text search
 loker match --limit 50 --offset 50              # paging
 loker match --min-score 6                       # override the profile's min_score
-loker match --min-verdict yes                   # yes|maybe; overrides min_verdict
+loker match --min-verdict yes                   # yes|maybe|unknown; overrides min_verdict
+loker match --min-verdict unknown               # also jobs whose posting doesn't say if you can apply from where you are
 loker match --posted-within 14                  # days; overrides posted_within_days
 loker match --compact                           # or --titles: shorter lines; --json: the contract JSON (= MCP match_jobs)
 ```

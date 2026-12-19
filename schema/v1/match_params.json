@@ -2,11 +2,20 @@
   "$defs": {
     "MinVerdict": {
       "description": "The weakest verdict a search keeps.",
-      "enum": [
-        "yes",
-        "maybe"
-      ],
-      "type": "string"
+      "oneOf": [
+        {
+          "enum": [
+            "yes",
+            "maybe"
+          ],
+          "type": "string"
+        },
+        {
+          "const": "unknown",
+          "description": "Yes, maybe and unknown: the posting doesn't say, so a reader settles it.",
+          "type": "string"
+        }
+      ]
     },
     "View": {
       "description": "How much of each job a search returns.",
@@ -57,7 +66,7 @@
           "type": "null"
         }
       ],
-      "description": "Keep only jobs whose verdict is at least this good (default: the\nprofile's `min_verdict`)."
+      "description": "Keep only jobs whose verdict is at least this good: `yes`, `maybe` or\n`unknown` (default: the profile's `min_verdict`)."
     },
     "offset": {
       "description": "Skip this many results (for the next page, pass the previous `nextOffset`).",
