@@ -2257,6 +2257,13 @@ fn ingest_all_takes_live_discovered_boards_not_already_listed() {
     .unwrap();
     home.json(&["discover", "--from", list.to_str().unwrap(), "--json"]);
 
+    home.ingest("ashby:globex");
+    assert_eq!(
+        home.json(&["search", "support", "--json"])["jobs"][0]["company"],
+        "Globex Corporation",
+        "one board ingested by hand takes the name discovery stored for it"
+    );
+
     let report = home.json(&["ingest", "--all", "--json"]);
     let sources: Vec<&str> = report["sources"]
         .as_array()

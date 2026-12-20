@@ -1999,6 +1999,15 @@ impl Store {
         Ok(())
     }
 
+    /// The company name discovery stored for a board, if any.
+    pub async fn board_name(&self, board: &Board) -> anyhow::Result<Option<String>> {
+        Ok(sqlx::query_scalar("SELECT name FROM boards WHERE key = ?")
+            .bind(board.key())
+            .fetch_optional(&self.pool)
+            .await?
+            .flatten())
+    }
+
     pub async fn live_boards(&self) -> anyhow::Result<Vec<(Board, Option<String>)>> {
         let rows = sqlx::query(
             "SELECT ats, slug, name FROM boards WHERE status = 'live' ORDER BY first_found, key",

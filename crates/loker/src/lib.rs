@@ -74,7 +74,14 @@ impl App {
         api::sources_eval(&self.store).await
     }
 
-    pub async fn ingest(&self, p: IngestParams) -> api::Result<IngestStats> {
+    /// One source; a board without `company` takes the name discovery
+    /// stored for it, as `ingest --all` does.
+    pub async fn ingest(&self, mut p: IngestParams) -> api::Result<IngestStats> {
+        if p.company.is_none()
+            && let Some(board) = Board::from_id(&p.source)
+        {
+            p.company = self.store.board_name(&board).await?;
+        }
         loker_sources::ingest(&self.store, self.http()?, p).await
     }
 

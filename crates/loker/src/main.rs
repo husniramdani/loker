@@ -44,7 +44,7 @@ enum Command {
         /// Only fetch jobs the source says are open to this country (ISO code; himalayas, workable).
         #[arg(long)]
         country: Option<String>,
-        /// Company display name for an employer board (Ashby and Lever only give the slug).
+        /// Company display name for an employer board (Ashby and Lever only give the slug); default: the name discovery stored for the board.
         #[arg(long)]
         company: Option<String>,
         /// Every job on this employer board is remote; its locations are where you can be based.

@@ -1487,7 +1487,8 @@ pub struct IngestParams {
     pub pages: Option<u32>,
     /// Ask the source for jobs open to this country only (ISO alpha-2), where supported (himalayas, workable).
     pub country: Option<String>,
-    /// Company display name for an employer board. Ashby and Lever only give the slug.
+    /// Company display name for an employer board. Ashby and Lever only give
+    /// the slug; without it, `loker ingest` uses the name discovery stored.
     pub company: Option<String>,
     /// What an employer board's postings don't say: `true` when every job on
     /// it is remote (a remote-first company whose locations are where you can
