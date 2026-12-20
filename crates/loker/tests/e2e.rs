@@ -332,18 +332,16 @@ fn route(target: &str, shrink: bool) -> (&'static str, Value) {
                 })
                 .collect::<Vec<_>>() }),
         ),
-        "/api/v1/jobs/acme-kk-frontend-engineer-ab12cd" => (
-            "200 OK",
-            json!({ "data": { "id": "11", "type": "job", "attributes": japandev_jobs()[0] } }),
-        ),
-        "/api/v1/jobs/globex-jp-backend-engineer-ef34gh" => (
-            "200 OK",
-            json!({ "data": { "id": "12", "type": "job", "attributes": japandev_jobs()[1] } }),
-        ),
-        "/api/v1/jobs/initech-web-engineer-ij56kl" => (
-            "200 OK",
-            json!({ "data": { "id": "13", "type": "job", "attributes": japandev_jobs()[2] } }),
-        ),
+        p if p.starts_with("/api/v1/jobs/") => {
+            let slug = &p["/api/v1/jobs/".len()..];
+            match japandev_jobs().into_iter().find(|j| j["slug"] == slug) {
+                Some(j) => (
+                    "200 OK",
+                    json!({ "data": { "id": j["id"].to_string(), "type": "job", "attributes": j } }),
+                ),
+                None => ("404 Not Found", json!({})),
+            }
+        }
         "/sitemap_index.xml" => ("200 OK", Value::String(glints_sitemap_index())),
         "/sitemap_job_id_1.xml" => ("200 OK", Value::String(glints_sitemap_file())),
         "/api/v2-alc/graphql" => ("200 OK", glints_recent()),
@@ -398,7 +396,26 @@ fn japandev_jobs() -> Vec<Value> {
             "raw_content": "<p>React for our web team.</p>",
             "company": company("Initech", "initech")
         }),
+        contact_center(14, "Remote", "remote_level_full_japan"),
+        contact_center(15, "Remote", "remote_level_full_japan"),
+        contact_center(16, "Osaka", "remote_level_partial"),
     ]
+}
+
+/// One posting under several requisitions: the same text, a new id and slug.
+fn contact_center(id: u32, location: &str, remote_level: &str) -> Value {
+    json!({
+        "id": id, "title": "Contact Center Developer", "slug": format!("umbrella-contact-center-{id}"),
+        "location": location, "application_url": null,
+        "salary_min": null, "salary_max": null, "skills": [{ "name": "Python" }],
+        "published_at": "2026-12-05T01:00:00.000Z", "updated_at": "2026-12-05T01:00:00.000Z",
+        "remote_level": remote_level, "candidate_location": "candidate_location_japan_only",
+        "japanese_level_enum": "japanese_level_not_required", "english_level_enum": null,
+        "is_internship": false, "seniority_level": null, "employment_type": null,
+        "sponsors_visas": null, "is_deleted": false, "published": true,
+        "raw_content": "<p>Python and Bedrock for Amazon Connect.</p>",
+        "company": { "id": 2, "name": "Umbrella", "slug": "umbrella" }
+    })
 }
 
 #[test]
@@ -408,7 +425,7 @@ fn japandev_end_to_end() {
     let first = home.ingest("japandev");
     assert_eq!(
         (first["new"].as_u64(), first["skipped"].as_u64()),
-        (Some(3), Some(0)),
+        (Some(6), Some(0)),
         "{first}"
     );
     let again = home.ingest("japandev");
@@ -595,6 +612,46 @@ fn japandev_end_to_end() {
             &json!("yes"),
             &json!("Osaka, relocation with sponsorship offered")
         )
+    );
+
+    std::fs::write(
+        home.dir.join("profile.toml"),
+        "country = \"JP\"\naccept_onsite_in = [\"Osaka\"]\nmin_score = 1\n[skills]\ncore = [\"Python\"]\n",
+    )
+    .unwrap();
+    let r = home.json(&["match", "--json"]);
+    let hits: Vec<(&str, Vec<&str>)> = r["jobs"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|m| {
+            (
+                m["job"]["url"].as_str().unwrap(),
+                m["samePosting"]
+                    .as_array()
+                    .map(|s| s.iter().map(|s| s["url"].as_str().unwrap()).collect())
+                    .unwrap_or_default(),
+            )
+        })
+        .collect();
+    let url = |id: u32| format!("https://japan-dev.com/jobs/umbrella/umbrella-contact-center-{id}");
+    assert_eq!(
+        (&r["total"], hits.len()),
+        (&json!(2), 2),
+        "two requisitions of one posting count once; the Osaka one differs by place: {r:#}"
+    );
+    assert!(
+        hits.iter().any(|(_, same)| same.len() == 1)
+            && hits
+                .iter()
+                .any(|(u, same)| *u == url(16) && same.is_empty())
+            && hits
+                .iter()
+                .flat_map(|(u, same)| std::iter::once(*u).chain(same.iter().copied()))
+                .filter(|u| *u == url(14) || *u == url(15))
+                .count()
+                == 2,
+        "the folded requisition stays reachable by its URL: {hits:?}"
     );
 
     let elsewhere = home.json(&["search", "--country", "JP", "--json"]);

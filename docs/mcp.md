@@ -87,13 +87,18 @@ Result:
   "nextOffset": 20,
   "jobs": [{ "score": 11, "matched": ["React", "TypeScript"],
              "languageGaps": [{ "language": "en", "level": "fluent", "evidence": "Fluent English" }],
+             "samePosting": [{ "id": "j_a44fd6815d", "url": "https://jobs.example.com/req-2" }],
              "job": { "…": "the job object search_jobs returns, with languages" } }],
   "notice": null
 }
 ```
 
 `score` is the skill score (see [Configuration](configuration.md#profiletoml)),
-`matched` the skill names found. The schemas are
+`matched` the skill names found. One posting listed under several requisition
+ids (same company, title, description and eligibility, including the listed
+place) comes back once, the best-ranked copy, with the others in `samePosting`;
+`total` counts it once. A different description or place is a different job.
+The schemas are
 `schema/v1/match_params.json` and `schema/v1/match_result.json`.
 
 ## get_jobs

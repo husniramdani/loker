@@ -682,6 +682,17 @@ fn print_match(r: &MatchResult) {
                 gap.evidence
             );
         }
+        if !m.same_posting.is_empty() {
+            println!(
+                "    same posting {} more time(s): {}",
+                m.same_posting.len(),
+                m.same_posting
+                    .iter()
+                    .map(|s| s.id.as_str())
+                    .collect::<Vec<_>>()
+                    .join(" ")
+            );
+        }
     }
     match r.next_offset {
         Some(n) => eprintln!(

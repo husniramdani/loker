@@ -184,6 +184,10 @@ pub struct Candidate {
 
 pub struct MatchText {
     pub id: String,
+    pub company: String,
+    pub url: String,
+    /// The stored eligibility JSON: where the job is and who may apply.
+    pub eligibility: String,
     pub title: String,
     pub body: String,
     pub languages: Vec<crate::model::LanguageNeed>,
@@ -936,7 +940,9 @@ impl Store {
 
     pub async fn match_texts(&self, ids: &[String]) -> anyhow::Result<Vec<MatchText>> {
         let rows = sqlx::query(
-            "SELECT c.id, c.seniority, c.posted, c.languages, c.visa,
+            "SELECT c.id, c.seniority, c.posted, c.languages, c.visa, c.eligibility,
+                    coalesce(json_extract(c.job, '$.company'), '') AS company,
+                    c.canonical_url AS url,
                     json_extract(c.job, '$.title') AS title,
                     coalesce(json_extract(c.job, '$.descriptionMd'), '') AS description,
                     coalesce(json_extract(c.job, '$.techTags'), '[]') AS tags
@@ -955,6 +961,9 @@ impl Store {
                 }
                 Ok(MatchText {
                     id: r.get("id"),
+                    company: r.get("company"),
+                    url: r.get("url"),
+                    eligibility: r.get("eligibility"),
                     title: r.get::<Option<String>, _>("title").unwrap_or_default(),
                     body,
                     languages: r

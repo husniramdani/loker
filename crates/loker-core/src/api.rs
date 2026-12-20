@@ -1,6 +1,7 @@
 use std::collections::hash_map::Entry;
 use std::collections::{BTreeMap, HashMap};
 use std::fmt;
+use std::hash::{Hash, Hasher};
 use std::sync::Arc;
 
 use schemars::JsonSchema;
@@ -528,8 +529,20 @@ pub struct MatchHit {
     /// language the profile doesn't have is dropped instead.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub language_gaps: Vec<LanguageNeed>,
+    /// Other stored jobs that are the same posting (same company, title,
+    /// description and location, different requisition ids); they are not
+    /// counted in `total`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub same_posting: Vec<SamePosting>,
     /// The job as `search_jobs` returns it, with the profile's verdict.
     pub job: Hit,
+}
+
+#[derive(Debug, Clone, Serialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct SamePosting {
+    pub id: String,
+    pub url: String,
 }
 
 const MATCH_CHUNK: usize = 500;
@@ -605,6 +618,9 @@ pub async fn match_jobs(
 
     struct Fit {
         id: String,
+        url: String,
+        /// Company, title, description and eligibility, hashed.
+        posting: u64,
         score: u32,
         matched: Vec<String>,
         language_gaps: Vec<LanguageNeed>,
@@ -644,8 +660,18 @@ pub async fn match_jobs(
             if score < min_score.max(1) {
                 continue;
             }
+            let mut posting = std::hash::DefaultHasher::new();
+            (
+                text.company.to_lowercase(),
+                &text.title,
+                &text.body,
+                &text.eligibility,
+            )
+                .hash(&mut posting);
             fits.push(Fit {
                 id: id.clone(),
+                url: text.url,
+                posting: posting.finish(),
                 score,
                 matched,
                 language_gaps,
@@ -661,24 +687,41 @@ pub async fn match_jobs(
             .then(b.posted.cmp(&a.posted))
             .then(a.id.cmp(&b.id))
     });
+    // One posting under several requisition ids is one hit: the first in
+    // rank order, carrying the others.
+    let mut first_of: HashMap<u64, usize> = HashMap::new();
+    let mut postings: Vec<(Fit, Vec<SamePosting>)> = Vec::new();
+    for fit in fits {
+        match first_of.entry(fit.posting) {
+            Entry::Occupied(at) => postings[*at.get()].1.push(SamePosting {
+                id: fit.id,
+                url: fit.url,
+            }),
+            Entry::Vacant(at) => {
+                at.insert(postings.len());
+                postings.push((fit, Vec::new()));
+            }
+        }
+    }
 
-    let total = u32::try_from(fits.len()).unwrap_or(u32::MAX);
-    let page: Vec<Fit> = fits
+    let total = u32::try_from(postings.len()).unwrap_or(u32::MAX);
+    let page: Vec<(Fit, Vec<SamePosting>)> = postings
         .into_iter()
         .skip(offset as usize)
         .take(limit as usize)
         .collect();
-    let ids: Vec<String> = page.iter().map(|f| f.id.clone()).collect();
+    let ids: Vec<String> = page.iter().map(|(f, _)| f.id.clone()).collect();
     let jobs: Vec<MatchHit> = store
         .get_in_order(&ids)
         .await?
         .into_iter()
         .zip(page)
-        .filter_map(|(job, fit)| {
+        .filter_map(|(job, (fit, same_posting))| {
             job.map(|job| MatchHit {
                 score: fit.score,
                 matched: fit.matched,
                 language_gaps: fit.language_gaps,
+                same_posting,
                 job: Hit::new(job, Some(fit.verdict), false, p.view),
             })
         })

@@ -412,6 +412,13 @@
           },
           "type": "array"
         },
+        "samePosting": {
+          "description": "Other stored jobs that are the same posting (same company, title,\ndescription and location, different requisition ids); they are not\ncounted in `total`.",
+          "items": {
+            "$ref": "#/$defs/SamePosting"
+          },
+          "type": "array"
+        },
         "score": {
           "description": "Sum of the matched skills' weights, title matches counted twice.",
           "format": "uint32",
@@ -728,6 +735,21 @@
           "type": "string"
         }
       ]
+    },
+    "SamePosting": {
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "url": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "url"
+      ],
+      "type": "object"
     },
     "Scope": {
       "description": "The eligibility summary every contract version has carried, derived from\n`workplace`, the places and `elsewhere` (see [`Eligibility::scope`]).",
