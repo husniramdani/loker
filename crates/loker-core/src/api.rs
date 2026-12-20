@@ -619,7 +619,7 @@ pub async fn match_jobs(
     struct Fit {
         id: String,
         url: String,
-        /// Company, title, description and eligibility, hashed.
+        /// Company, title, description and where it can be done, hashed.
         posting: u64,
         score: u32,
         matched: Vec<String>,
@@ -660,14 +660,21 @@ pub async fn match_jobs(
             if score < min_score.max(1) {
                 continue;
             }
+            // Where the job can be done, not how the board spelled its
+            // listing: a remote posting listed once per state is one place.
+            let e: Eligibility =
+                serde_json::from_str(&text.eligibility).map_err(anyhow::Error::from)?;
+            let place = serde_json::to_string(&(
+                e.workplace,
+                e.elsewhere,
+                &e.regions,
+                &e.countries,
+                &e.onsite_city,
+                &e.tz,
+            ))
+            .map_err(anyhow::Error::from)?;
             let mut posting = std::hash::DefaultHasher::new();
-            (
-                text.company.to_lowercase(),
-                &text.title,
-                &text.body,
-                &text.eligibility,
-            )
-                .hash(&mut posting);
+            (text.company.to_lowercase(), &text.title, &text.body, place).hash(&mut posting);
             fits.push(Fit {
                 id: id.clone(),
                 url: text.url,

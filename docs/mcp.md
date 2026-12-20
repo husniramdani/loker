@@ -95,9 +95,11 @@ Result:
 
 `score` is the skill score (see [Configuration](configuration.md#profiletoml)),
 `matched` the skill names found. One posting listed under several requisition
-ids (same company, title, description and eligibility, including the listed
-place) comes back once, the best-ranked copy, with the others in `samePosting`;
-`total` counts it once. A different description or place is a different job.
+ids (same company, title and description, and the same answer to where it can
+be done: workplace, countries, regions, on-site city, hours) comes back once,
+the best-ranked copy, with the others in `samePosting`; `total` counts it
+once. A remote posting listed once per state of one country is one posting;
+a different description, on-site city or set of countries is a different job.
 The schemas are
 `schema/v1/match_params.json` and `schema/v1/match_result.json`.
 

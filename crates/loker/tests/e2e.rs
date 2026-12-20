@@ -397,12 +397,13 @@ fn japandev_jobs() -> Vec<Value> {
             "company": company("Initech", "initech")
         }),
         contact_center(14, "Remote", "remote_level_full_japan"),
-        contact_center(15, "Remote", "remote_level_full_japan"),
+        contact_center(15, "Fukuoka", "remote_level_full_japan"),
         contact_center(16, "Osaka", "remote_level_partial"),
     ]
 }
 
-/// One posting under several requisitions: the same text, a new id and slug.
+/// One posting under several requisitions: the same text, a new id and slug,
+/// sometimes another place in the listing.
 fn contact_center(id: u32, location: &str, remote_level: &str) -> Value {
     json!({
         "id": id, "title": "Contact Center Developer", "slug": format!("umbrella-contact-center-{id}"),
@@ -638,7 +639,8 @@ fn japandev_end_to_end() {
     assert_eq!(
         (&r["total"], hits.len()),
         (&json!(2), 2),
-        "two requisitions of one posting count once; the Osaka one differs by place: {r:#}"
+        "two requisitions of one remote posting count once, whatever city they list; \
+         the hybrid Osaka one is another place: {r:#}"
     );
     assert!(
         hits.iter().any(|(_, same)| same.len() == 1)
