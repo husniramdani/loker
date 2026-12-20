@@ -49,6 +49,13 @@ pub fn to_alpha2(name: &str) -> Option<&'static str> {
         .map(|c| c.alpha2())
 }
 
+/// The short English name of an ISO 3166-1 alpha-2 code ("Japan").
+pub fn name(code: &str) -> Option<&'static str> {
+    CountryCode::for_alpha2_caseless(code)
+        .ok()
+        .map(|c| short_name(c.name()))
+}
+
 fn short_name(full: &str) -> &str {
     let s = full.split(" (").next().unwrap_or(full);
     s.split(',').next().unwrap_or(s).trim()

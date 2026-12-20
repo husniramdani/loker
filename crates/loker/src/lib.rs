@@ -1,4 +1,5 @@
 pub mod mcp;
+pub mod view;
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -43,6 +44,11 @@ impl App {
 
     pub async fn match_jobs(&self, p: MatchParams) -> api::Result<MatchResult> {
         api::match_jobs(&self.store, &self.profile()?, p).await
+    }
+
+    /// Every match at once (`limit` and `offset` ignored), for `loker view`.
+    pub async fn match_all(&self, p: MatchParams) -> api::Result<MatchResult> {
+        api::match_all(&self.store, &self.profile()?, p).await
     }
 
     pub fn profile(&self) -> api::Result<Profile> {

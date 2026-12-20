@@ -1832,6 +1832,26 @@ fn match_ranks_jobs_by_the_profile_skills() {
         ["Frontend Engineer"],
         "the senior Backend Engineer is avoided: {r:#}"
     );
+
+    let view = home.run(&["view", "--no-open"]);
+    assert!(view.status.success(), "{view:?}");
+    assert!(String::from_utf8_lossy(&view.stdout).starts_with("1 job(s): "));
+    let page = std::fs::read_to_string(home.dir.join("view").join("index.html")).unwrap();
+    let data = page
+        .split("const DATA = ")
+        .nth(1)
+        .and_then(|rest| rest.split(";\nconst NAMES").next())
+        .expect("the page embeds its data");
+    let data: Value = serde_json::from_str(data).unwrap();
+    assert_eq!(
+        (
+            &data["home"],
+            &data["jobs"][0]["job"]["title"],
+            data["jobs"].as_array().map(Vec::len)
+        ),
+        (&json!("Indonesia"), &json!("Frontend Engineer"), Some(1)),
+        "the page carries what `match` finds, for the profile's country"
+    );
 }
 
 #[test]

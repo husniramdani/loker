@@ -137,6 +137,16 @@ enum Command {
         #[arg(long)]
         json: bool,
     },
+    /// Every job `loker match` finds, as a web page with filters ($LOKER_HOME/view/index.html), opened in the browser.
+    View {
+        /// Weakest verdict to show (default: the profile's min_verdict); `unknown`
+        /// also shows jobs whose posting doesn't say if you can apply.
+        #[arg(long, value_parser = ["yes", "maybe", "unknown"])]
+        min_verdict: Option<String>,
+        /// Write the page without opening it.
+        #[arg(long)]
+        no_open: bool,
+    },
     /// Your CV profile in $LOKER_HOME/profile.toml: where you can work, what you know.
     Profile {
         #[command(subcommand)]
@@ -426,6 +436,17 @@ async fn main() -> anyhow::Result<()> {
                 print_json(&result)?;
             } else {
                 print_match(&result);
+            }
+        }
+        Command::View {
+            min_verdict,
+            no_open,
+        } => {
+            let (path, n) =
+                loker::view::write(&app, min_verdict.as_deref().map(min_verdict_of)).await?;
+            println!("{n} job(s): {}", path.display());
+            if !no_open {
+                loker::view::open(&path)?;
             }
         }
         Command::Profile {

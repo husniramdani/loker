@@ -51,6 +51,7 @@ loker match --min-verdict yes --compact      # only jobs settled as open to me
 loker match --min-score 6 --posted-within 14 # stronger fits, recent only
 loker match --titles --offset 20             # next page, one line each
 loker match --json                           # the contract JSON, same as MCP
+loker view                                   # every match as a web page with filters, in the browser
 
 loker search frontend --country JP --tz 9 --accept-onsite Osaka
 loker search react next.js --country JP --tz 9 --accept-onsite Osaka --min-verdict yes --compact

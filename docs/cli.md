@@ -46,6 +46,8 @@ loker match --min-verdict yes                   # yes|maybe|unknown; overrides m
 loker match --min-verdict unknown               # also jobs whose posting doesn't say if you can apply from where you are
 loker match --posted-within 14                  # days; overrides posted_within_days
 loker match --compact                           # or --titles: shorter lines; --json: the contract JSON (= MCP match_jobs)
+loker view                                      # every match as a web page with filters, opened in the browser
+loker view --min-verdict unknown --no-open      # also unknown verdicts; write $LOKER_HOME/view/index.html only
 ```
 
 The profile supplies the viewer (country, tz, accept-onsite cities), drops

@@ -563,9 +563,28 @@ pub async fn match_jobs(
     profile: &crate::profile::Profile,
     p: MatchParams,
 ) -> Result<MatchResult> {
+    let limit = p.limit.unwrap_or(DEFAULT_LIMIT).clamp(1, MAX_LIMIT);
+    matched(store, profile, p, limit).await
+}
+
+/// Every match in one result, `limit` and `offset` ignored: for a reader
+/// that shows them all (`loker view`), not for the contract's pages.
+pub async fn match_all(
+    store: &Store,
+    profile: &crate::profile::Profile,
+    p: MatchParams,
+) -> Result<MatchResult> {
+    matched(store, profile, MatchParams { offset: None, ..p }, u32::MAX).await
+}
+
+async fn matched(
+    store: &Store,
+    profile: &crate::profile::Profile,
+    p: MatchParams,
+    limit: u32,
+) -> Result<MatchResult> {
     let matcher = crate::profile::SkillMatcher::new(profile)
         .map_err(|e| Error::Invalid(format!("profile: {e:#}")))?;
-    let limit = p.limit.unwrap_or(DEFAULT_LIMIT).clamp(1, MAX_LIMIT);
     let offset = p.offset.unwrap_or(0);
     let viewer = Viewer {
         accept_onsite_countries: profile.accept_onsite_countries.clone(),
