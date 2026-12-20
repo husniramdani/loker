@@ -1161,15 +1161,19 @@ impl Store {
     }
 
     pub async fn ids_for_urls(&self, urls: &[String]) -> anyhow::Result<HashMap<String, String>> {
+        // CROSS JOIN keeps the few asked URLs as the outer loop, so each is a
+        // lookup in canonical_jobs_url, canonical_jobs_apply_url and
+        // source_jobs_url; a plain JOIN lets the planner scan the tables.
         let rows = sqlx::query(
             "WITH u(url) AS (SELECT DISTINCT value FROM json_each(?1))
              SELECT url, id FROM (
-               SELECT u.url, c.id, 0 AS rank FROM u JOIN canonical_jobs c ON c.canonical_url = u.url
+               SELECT u.url, c.id, 0 AS rank FROM u CROSS JOIN canonical_jobs c
+                 ON c.canonical_url = u.url
                UNION ALL
-               SELECT u.url, c.id, 1 FROM u JOIN canonical_jobs c
+               SELECT u.url, c.id, 1 FROM u CROSS JOIN canonical_jobs c
                  ON json_extract(c.job, '$.applyUrl') = u.url
                UNION ALL
-               SELECT u.url, s.canonical_job_id, 2 FROM u JOIN source_jobs s
+               SELECT u.url, s.canonical_job_id, 2 FROM u CROSS JOIN source_jobs s
                  ON s.source_url = u.url AND s.canonical_job_id IS NOT NULL
              ) ORDER BY rank DESC, id DESC",
         )
