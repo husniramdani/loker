@@ -1,4 +1,47 @@
-use loker_core::eligibility_text::stated;
+use loker_core::eligibility_text::{open_wider, stated};
+
+/// Miratech's (SmartRecruiters) benefits and company sections: perks and
+/// company talk, not who may apply; the job lists Chennai, India only.
+const MIRATECH: &str = "\
+**We offer:**
+
+*   **Culture of Relentless Performance:** join an unstoppable technology development team with a 99% project success rate.
+*   **Work From Anywhere Culture:** make the most of the flexibility that comes with remote work.
+*   **Global Impact:** collaborate on impactful projects for top global clients and shape the future of industries.
+
+### Company Description
+
+Miratech helps visionaries change the world. We are a global IT services and consulting company.
+ Miratech has coverage across 5 continents and operates in 25 countries around the world.
+";
+
+#[test]
+fn perks_and_company_talk_do_not_open_a_listed_place() {
+    let cases: &[(&str, bool)] = &[
+        (MIRATECH, false),
+        ("Benefits:\n- Work from anywhere\n- Health insurance", false),
+        ("**Perks**\n* Work from anywhere for 4 weeks a year", false),
+        ("Work from anywhere for up to 30 days.", false),
+        ("We have a work from anywhere policy.", false),
+        ("## About Acme\nOur people work from anywhere.", false),
+        // True positives: statements about who may apply.
+        ("Work from anywhere.", true),
+        ("## About the role\nYou can work from anywhere.", true),
+        (
+            "**We offer:**\n* Health insurance\n\n## Requirements\nWork from anywhere.",
+            true,
+        ),
+        ("We hire anywhere.", true),
+        ("Remote worldwide, no geographic restrictions.", true),
+        (
+            "### Company Description\nWe are fully remote and hiring globally.",
+            true,
+        ),
+    ];
+    for &(text, want) in cases {
+        assert_eq!(open_wider(text), want, "{text:?}");
+    }
+}
 
 type Case = (&'static str, &'static [&'static str], Option<(f64, f64)>);
 

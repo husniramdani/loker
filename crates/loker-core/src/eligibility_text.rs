@@ -303,7 +303,7 @@ fn window(s: &str, mut a: usize, b: usize) -> &str {
 pub fn open_wider(text: &str) -> bool {
     static OPEN: LazyLock<Gated> = LazyLock::new(|| {
         Gated::new(
-            r"(?i)\bno\s+geographic(?:al)?\s+restrictions?\b|\banywhere\s+in\s+the\s+world\b|\bremote\s+worldwide\b|\b(?:hire|hiring)\s+(?:worldwide|globally|internationally)\b|\blive\s+anywhere\b|\bfrom\s+wherever\s+you\s+are\b|\bwherever\s+you\s+(?:like|want|choose|prefer)\b|\blocation:\s*international\b|\bany\s+time\s*zones?\b|\bbased\s+outside\b",
+            r"(?i)\bno\s+geographic(?:al)?\s+restrictions?\b|\banywhere\s+in\s+the\s+world\b|\bremote\s+worldwide\b|\b(?:hire|hiring)\s+(?:worldwide|globally|internationally|anywhere)\b|\blive\s+anywhere\b|\bfrom\s+wherever\s+you\s+are\b|\bwherever\s+you\s+(?:like|want|choose|prefer)\b|\blocation:\s*international\b|\bany\s+time\s*zones?\b|\bbased\s+outside\b",
         )
     });
     static ANYWHERE: LazyLock<Gated> = LazyLock::new(|| {
@@ -312,12 +312,94 @@ pub fn open_wider(text: &str) -> bool {
         )
     });
     let text = text.replace(['*', '_'], "");
+    // "Work from anywhere" is also a perk ("Work From Anywhere Culture",
+    // "work from anywhere for 4 weeks a year") and company talk; there it
+    // says nothing about who may apply.
     OPEN.is_match(&text)
-        || ANYWHERE.captures_iter(&text).any(|c| {
+        || ANYWHERE.captures_iter(&about_the_job(&text)).any(|c| {
             !c.name("next").is_some_and(|n| {
-                matches!(n.as_str().trim().to_lowercase().as_str(), "in" | "within")
+                matches!(
+                    n.as_str().trim().to_lowercase().as_str(),
+                    "in" | "within"
+                        | "for"
+                        | "culture"
+                        | "policy"
+                        | "program"
+                        | "programme"
+                        | "days"
+                        | "weeks"
+                        | "months"
+                        | "stipend"
+                        | "allowance"
+                        | "budget"
+                        | "benefit"
+                        | "benefits"
+                        | "perk"
+                        | "perks"
+                        | "option"
+                        | "options"
+                        | "flexibility"
+                )
             })
         })
+}
+
+/// "About Acme" (but not "About the role", "About you"...).
+fn about_the_employer(heading: &str) -> bool {
+    let mut words = heading.split_whitespace().map(str::to_lowercase);
+    if words.next().as_deref() != Some("about") {
+        return false;
+    }
+    let mut next = words.next();
+    if matches!(next.as_deref(), Some("the" | "this" | "our" | "your")) {
+        next = words.next();
+    }
+    next.as_deref()
+        .is_some_and(|w| w.starts_with(|c: char| c.is_alphabetic()))
+        && !matches!(
+            next.as_deref(),
+            Some(
+                "role"
+                    | "job"
+                    | "position"
+                    | "opportunity"
+                    | "you"
+                    | "team"
+                    | "work"
+                    | "project"
+                    | "candidate"
+                    | "requirements"
+            )
+        )
+}
+
+/// The text without its benefits/perks and about-the-company sections: a
+/// heading line (`#`, or a short line ending in `:`) naming one starts a
+/// section that runs to the next heading.
+fn about_the_job(text: &str) -> String {
+    static NOT_THE_JOB: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r"(?i)^(?:(?:what|why)\s+(?:we|you)\b.*\b(?:offer|get|love|join)|we\s+offer|our\s+offer|(?:our\s+|the\s+)?(?:benefits?|perks?)\b|what's\s+in\s+it|why\s+(?:join|work)|life\s+at\b|our\s+(?:culture|values|story|company)|(?:about|who)\s+(?:us|we\s+are)\b|company\s+(?:description|overview|profile)|about\s+(?:the\s+)?company\b)").unwrap()
+    });
+    let mut kept = String::with_capacity(text.len());
+    let mut skipping = false;
+    for line in text.lines() {
+        let bare = line.trim().trim_start_matches('#').trim();
+        let words = bare.split_whitespace().count();
+        let name = bare.trim_end_matches(':').trim();
+        let not_the_job = || NOT_THE_JOB.is_match(name) || about_the_employer(name);
+        if line.trim_start().starts_with('#') || (bare.ends_with(':') && words <= 6) {
+            skipping = not_the_job();
+        } else if (1..=5).contains(&words) && !bare.ends_with('.') && not_the_job() {
+            // A bold-only "**Benefits**" line; a short line never ends a
+            // section, as list items are short too.
+            skipping = true;
+        }
+        if !skipping {
+            kept.push_str(line);
+            kept.push('\n');
+        }
+    }
+    kept
 }
 
 pub fn stated(text: &str) -> Option<Stated> {
