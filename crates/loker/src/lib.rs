@@ -72,13 +72,15 @@ impl App {
         loker_sources::ingest(&self.store, self.http()?, p).await
     }
 
-    pub async fn ingest_all(&self) -> api::Result<IngestAllReport> {
+    /// Every enabled source in config.toml, and with `discovered` (and
+    /// `[discovery] ingest` on) every live discovered board.
+    pub async fn ingest_all(&self, discovered: bool) -> api::Result<IngestAllReport> {
         let (config, notice) = match self.config()? {
             Some(c) => (c, None),
             None => (config::starter(), Some(config::STARTER_NOTICE.to_string())),
         };
         let mut sources: Vec<IngestParams> = config.enabled().flat_map(|s| s.params()).collect();
-        if config.discovery.ingest {
+        if discovered && config.discovery.ingest {
             sources.extend(self.discovered_boards(&config).await?);
         }
         let mut report = loker_sources::ingest_all(&self.store, self.http()?, sources).await?;

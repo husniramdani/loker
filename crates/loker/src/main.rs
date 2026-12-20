@@ -35,6 +35,9 @@ enum Command {
         /// Every enabled source in config.toml; exits non-zero if any fails.
         #[arg(long, conflicts_with_all = ["source", "pages", "country", "company", "remote"])]
         all: bool,
+        /// With --all: only the sources config.toml lists, not the discovered boards.
+        #[arg(long, requires = "all")]
+        no_discovered: bool,
         /// Pages to fetch, default 3, at most 50 (himalayas, workable: 20 jobs each; lokerid: 21 jobs each, at most 20 pages; dealls: 55 jobs each; glints: 100 jobs per sitemap file plus a 15-bucket recent-search pass; ycombinator: 40 companies each).
         #[arg(long)]
         pages: Option<u32>,
@@ -324,9 +327,12 @@ async fn main() -> anyhow::Result<()> {
 
     match cli.command {
         Command::Ingest {
-            all: true, json, ..
+            all: true,
+            no_discovered,
+            json,
+            ..
         } => {
-            let report = app.ingest_all().await?;
+            let report = app.ingest_all(!no_discovered).await?;
             if let Some(n) = &report.notice {
                 eprintln!("{n}");
             }

@@ -12,6 +12,7 @@ loker config init --country JP         # starter sources, with Himalayas, Workab
 loker profile init                     # writes $LOKER_HOME/profile.toml from the built-in CV template; never overwrites
 loker profile show                     # summary: country, tz, on-site cities, years, roles, skills per tier; errors if missing or invalid
 loker ingest --all                     # fetch them all (without a config: the starter sources)
+loker ingest --all --no-discovered     # only the sources config.toml lists, not the discovered boards
 loker doctor                           # setup, database, each source's last fetch; --live fetches too
 loker stats                            # what is stored
 ```
@@ -113,6 +114,18 @@ loker schema                           # the v1 contract's JSON Schemas
 loker skill show                       # a SKILL.md for agents: what loker is and how its commands fit together
 loker mcp                              # serve the tools over stdio; see mcp.md
 ```
+
+## Refreshing on a schedule (macOS)
+
+`scripts/launchd/install.sh` installs two user launchd agents (no sudo):
+`local.loker.ingest-daily` runs `loker ingest --all` at 04:00, and
+`local.loker.ingest-fast` runs `loker ingest --all --no-discovered` at 01:15
+and every 3 hours from 07:15 to 22:15. A run missed while the Mac slept starts
+when it wakes. One ingest runs at a time (`lockf` on
+`~/.loker/ingest.lock`): the fast job is skipped while another ingest runs,
+and the daily one waits up to an hour for it. Logs go to `~/.loker/logs`,
+rotated at 5 MB. `~/.loker/bin/loker-refresh.sh stop` unloads and removes
+both. Discovery isn't scheduled; run `loker discover` by hand.
 
 ## Where the data lives
 
