@@ -464,7 +464,25 @@ pub fn stated(text: &str) -> Option<Stated> {
 
 pub fn narrow(e: &mut Eligibility, description: &str, remote: bool) {
     if matches!(e.workplace, Workplace::Onsite | Workplace::Hybrid) {
-        return;
+        // The board's on-site flag wins, except over a line that says
+        // outright the job is fully remote ("Fully remote, United States").
+        static FULLY_REMOTE: LazyLock<Regex> = LazyLock::new(|| {
+            Regex::new(r"(?im)^\W*(?:location:\s*)?(?:fully|100%)\s+remote\b|\b(?:this|the)\s+(?:role|position|job)\s+is\s+(?:fully|100%)\s+remote\b").unwrap()
+        });
+        let text = about_the_job(&description.replace(['*', '_'], ""));
+        let Some(line) = text.lines().find(|l| FULLY_REMOTE.is_match(l)) else {
+            return;
+        };
+        e.workplace = Workplace::Remote;
+        e.onsite_city = None;
+        e.confidence = 0.6;
+        e.evidence = Some(format!(
+            "description: {}",
+            line.trim().chars().take(300).collect::<String>()
+        ));
+        if e.names_places() {
+            return;
+        }
     }
     let Some(s) = stated(description) else {
         return;

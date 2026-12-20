@@ -40,10 +40,19 @@ static OFFER: LazyLock<Regex> = LazyLock::new(|| {
 });
 
 static SKIP: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?i)\b(?:information|details|policy)\b[^.]{0,30}\bnot\s+(?:provided|specified|stated|listed|mentioned)|\b(?:do|will|would) you\b|\b(?:manag|administer|coordinat|handl|oversee|track)\w*\b[^.]{0,40}\b(?:visa|immigration|sponsorship)|\b(?:experience|knowledge)\b[^.]{0,60}\b(?:visa|immigration|sponsorship)").unwrap()
+    Regex::new(r"(?i)\b(?:information|details|policy)\b[^.]{0,30}\bnot\s+(?:provided|specified|stated|listed|mentioned)|\b(?:do|will|would) you\b|\b(?:future|other|upcoming)\s+(?:opportunit\w*|roles?|positions?|openings?|vacanc\w*)\b|\b(?:manag|administer|coordinat|handl|oversee|track)\w*\b[^.]{0,40}\b(?:visa|immigration|sponsorship)|\b(?:experience|knowledge)\b[^.]{0,60}\b(?:visa|immigration|sponsorship)").unwrap()
 });
 
 static NEED: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)\b(?:requir|need)\w*").unwrap());
+
+/// "To be considered, you must ..." is a condition, not "may be considered".
+static TO_BE_CONSIDERED: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"(?i)\bto be considered\b").unwrap());
+
+/// A sentence asking for work authorization the hire already has.
+static HAS_AUTHORIZATION: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?i)work authori[sz]ation|authori[sz]ation to work|authori[sz]ed to work|right to work|eligib\w* to work|permitted to work").unwrap()
+});
 
 static WHO_NEED: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(?i)\bwho\s+(?:need|require)s?\s+(?:it|one|them|this)\b").unwrap()
@@ -70,6 +79,7 @@ pub fn visa_from_text(text: &str) -> Option<Visa> {
 /// Visa sponsorship a parsed posting states, or `None`.
 pub fn read(posting: &Posting) -> Option<Visa> {
     let mut found: Vec<(Sponsorship, String)> = Vec::new();
+    let mut authorized: Option<String> = None;
     let mut lines = posting.lines.iter().peekable();
     while let Some(line) = lines.next() {
         let text = match lines.peek() {
@@ -85,20 +95,36 @@ pub fn read(posting: &Posting) -> Option<Visa> {
         }
         // A question ("Do you need sponsorship?") states nothing.
         for sentence in sentences(&text).into_iter().filter(|s| !s.ends_with('?')) {
-            if let Some(s) = read_sentence(sentence)
-                && !found.iter().any(|(_, e)| e == sentence)
-            {
-                found.push((s, sentence.to_string()));
+            match read_sentence(sentence) {
+                Some(s) if !found.iter().any(|(_, e)| e == sentence) => {
+                    found.push((s, sentence.to_string()));
+                }
+                Some(_) => {}
+                None if authorized.is_none()
+                    && HAS_AUTHORIZATION.is_match(sentence)
+                    && !SKIP.is_match(sentence) =>
+                {
+                    authorized = Some(sentence.to_string());
+                }
+                None => {}
             }
         }
     }
     let first = found.first()?.0;
-    let sponsorship = if found.iter().all(|(s, _)| *s == first) {
+    let mut sponsorship = if found.iter().all(|(s, _)| *s == first) {
         first
     } else {
         Sponsorship::Limited
     };
-    let evidence: Vec<&str> = found.iter().map(|(_, e)| e.as_str()).collect();
+    let mut evidence: Vec<&str> = found.iter().map(|(_, e)| e.as_str()).collect();
+    // "Visa sponsorship is available" next to "US work authorization is
+    // required" says two things; read it as only in some cases.
+    if sponsorship == Sponsorship::Offered
+        && let Some(needs) = &authorized
+    {
+        sponsorship = Sponsorship::Limited;
+        evidence.push(needs);
+    }
     Some(Visa {
         sponsorship,
         evidence: evidence.join(" … ").chars().take(300).collect(),
@@ -123,7 +149,13 @@ fn read_sentence(sentence: &str) -> Option<Sponsorship> {
         }
     }
     let near = window(sentence, cue.start(), cue.end(), 90, 60);
-    let (not, maybe) = (NOT.is_match(near), MAYBE.is_match(near));
+    // Blanked to the same length, so the cue's offsets still hold.
+    let conditions =
+        TO_BE_CONSIDERED.replace_all(sentence, |c: &regex::Captures| " ".repeat(c[0].len()));
+    let (not, maybe) = (
+        NOT.is_match(near),
+        MAYBE.is_match(window(&conditions, cue.start(), cue.end(), 90, 60)),
+    );
     if maybe {
         return Some(Sponsorship::Limited);
     }

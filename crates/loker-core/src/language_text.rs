@@ -45,6 +45,11 @@ static REQUIRED: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(?i)(?:\bjapanese\b|\benglish\b|日本語|英語)[^.。]{0,25}?(?:\brequir\w*|\bmust\b|\bmandatory\b|\bessential\b|\bnecessary\b|必須|必要)|(?:\brequir\w*|\bneed\w*|\bmust (?:have|be able to|speak)|\bability to (?:speak|communicate|read|write)|\bproficien\w*(?:\s+in)?|\b(?:speak|communicate|read|write)s?\s+(?:\w+\s+){0,2}?in)\s+(?:\w+\s+){0,3}?(?:japanese|english)\b|(?:日本語|英語)[^。]{0,10}(?:話せる|できる)").unwrap()
 });
 
+/// A clause that is only a language's name ("Japanese", "Japanese language").
+static BARE_LANGUAGE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?i)^(?:japanese|english|日本語|英語)(?:\s+(?:language|skills?))?\.?$").unwrap()
+});
+
 static CLAUSE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?i)[,;、，；/／]|\s+and\s+|と").unwrap());
 
@@ -138,12 +143,15 @@ fn read_sentence(sentence: &str, section: Section) -> Vec<LanguageNeed> {
             } else {
                 &ENGLISH_WORD
             };
-            let clause = clauses
-                .iter()
-                .find(|c| word.is_match(c))
-                .copied()
-                .unwrap_or("");
+            let at = clauses.iter().position(|c| word.is_match(c));
+            let clause = at.map_or("", |i| clauses[i]);
+            // "Fluent English and Japanese": a bare language after another
+            // one shares its level.
+            let shared = at
+                .filter(|&i| i > 0 && BARE_LANGUAGE.is_match(clause.trim()))
+                .and_then(|i| stated_level(clauses[i - 1]));
             let level = stated_level(clause)
+                .or(shared)
                 .or_else(|| alone.then(|| stated_level(sentence)).flatten())
                 .or_else(|| {
                     REQUIRED
@@ -267,6 +275,22 @@ mod tests {
             ("Japanese language ability is not required", ja(NotRequired)),
             ("Japanese (conversational) is preferred", vec![]),
             ("英語：ビジネスレベル以上", en(Business)),
+            // ClickHouse: one level word for a list of languages.
+            (
+                "*   Fluent English and Japanese",
+                vec![
+                    (ENGLISH.to_string(), Fluent),
+                    (JAPANESE.to_string(), Fluent),
+                ],
+            ),
+            (
+                "Business-level Japanese and English.",
+                vec![
+                    (ENGLISH.to_string(), Business),
+                    (JAPANESE.to_string(), Business),
+                ],
+            ),
+            ("Fluent English and Japanese is a plus.", vec![]),
         ];
         for (text, want) in cases {
             assert_eq!(needs(text), want, "{text}");

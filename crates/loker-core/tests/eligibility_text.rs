@@ -1,4 +1,37 @@
-use loker_core::eligibility_text::{open_wider, stated};
+use loker_core::eligibility_text::{narrow, open_wider, stated};
+use loker_core::model::Workplace;
+use loker_core::normalize::eligibility_from_text;
+
+#[test]
+fn a_fully_remote_line_overrides_an_onsite_flag() {
+    let cases: &[(&str, Workplace)] = &[
+        // True Talent Solutions Partners on Ashby: OnSite, New York.
+        (
+            "### Location\n\nFully remote, United States. Primary location: New York, New York.",
+            Workplace::Remote,
+        ),
+        ("This role is fully remote.", Workplace::Remote),
+        (
+            "### Location\n\nOn-site in New York, New York, United States.",
+            Workplace::Onsite,
+        ),
+        ("We are not a fully remote company.", Workplace::Onsite),
+        ("This role is not fully remote.", Workplace::Onsite),
+        ("**Perks**\n- Fully remote Fridays", Workplace::Onsite),
+    ];
+    for &(text, want) in cases {
+        let mut e = eligibility_from_text("New York", Some(false));
+        narrow(&mut e, text, false);
+        assert_eq!(e.workplace, want, "{text:?}: {e:?}");
+        if want == Workplace::Remote {
+            assert_eq!(
+                (e.onsite_city.as_deref(), e.countries.as_slice()),
+                (None, ["US".to_string()].as_slice()),
+                "{text:?}"
+            );
+        }
+    }
+}
 
 /// Miratech's (SmartRecruiters) benefits and company sections: perks and
 /// company talk, not who may apply; the job lists Chennai, India only.
