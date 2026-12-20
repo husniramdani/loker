@@ -706,6 +706,15 @@ fn print_profile(p: &loker_core::profile::Profile) {
     println!("country             {}", p.country);
     println!("tz                  {tz}");
     println!("on-site in          {}", list(&p.accept_onsite_in));
+    println!("on-site countries   {}", list(&p.accept_onsite_countries));
+    println!(
+        "relocate            {}",
+        if p.relocate_with_sponsorship {
+            "with visa sponsorship"
+        } else {
+            "-"
+        }
+    );
     println!(
         "years               {}",
         p.years.map_or("-".to_string(), |y| y.to_string())

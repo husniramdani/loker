@@ -18,6 +18,15 @@ pub struct Profile {
     pub tz: Option<f64>,
     #[serde(default)]
     pub accept_onsite_in: Vec<String>,
+    /// Countries (ISO codes or names) where any on-site or hybrid job is
+    /// accepted; held as ISO 3166-1 alpha-2 after parsing.
+    #[serde(default)]
+    pub accept_onsite_countries: Vec<String>,
+    /// On-site or hybrid jobs in other countries: `yes` when the posting
+    /// sponsors a visa, `maybe` when only in some cases, `unknown` when it
+    /// doesn't say, `no` when it won't.
+    #[serde(default)]
+    pub relocate_with_sponsorship: bool,
     pub years: Option<u8>,
     #[serde(default)]
     pub roles: Vec<RoleFilter>,
@@ -93,7 +102,13 @@ pub fn path(home: &Path) -> PathBuf {
 }
 
 pub fn parse(text: &str) -> anyhow::Result<Profile> {
-    let profile: Profile = toml::from_str(text)?;
+    let mut profile: Profile = toml::from_str(text)?;
+    for c in &mut profile.accept_onsite_countries {
+        let Some(code) = crate::country::to_alpha2(c) else {
+            bail!("accept_onsite_countries: unknown country `{c}` (use an ISO code, e.g. JP)");
+        };
+        *c = code.to_string();
+    }
     if profile.skills.weighted().next().is_none() {
         bail!("[skills] lists no skills: add some to core, strong or familiar");
     }
@@ -247,6 +262,10 @@ pub const TEMPLATE: &str = r#"# Job-hunting profile, from Husni Ramdani's CV (So
 country = "JP"                 # based in Osaka, Japan
 tz = 9                         # UTC+9
 accept_onsite_in = ["Osaka", "Osaka-shi", "Osaka Prefecture", "大阪", "大阪府", "大阪市"]
+# accept_onsite_countries = ["JP"]   # any on-site or hybrid job in these countries
+# relocate_with_sponsorship = true   # on-site elsewhere: yes if the posting sponsors
+#                                    # a visa, maybe if only sometimes, unknown if it
+#                                    # doesn't say, no if it won't
 years = 7                      # drops jobs that ask for more
 roles = ["frontend", "fullstack", "software", "product_engineer", "mobile", "ai_engineering", "design_engineer"]
 avoid_seniority = ["intern", "junior", "executive"]

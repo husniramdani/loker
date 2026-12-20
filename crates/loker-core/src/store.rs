@@ -188,6 +188,7 @@ pub struct MatchText {
     pub body: String,
     pub languages: Vec<crate::model::LanguageNeed>,
     pub seniority: Option<crate::model::Seniority>,
+    pub visa: Option<crate::model::Sponsorship>,
     pub posted: Option<String>,
 }
 
@@ -935,7 +936,7 @@ impl Store {
 
     pub async fn match_texts(&self, ids: &[String]) -> anyhow::Result<Vec<MatchText>> {
         let rows = sqlx::query(
-            "SELECT c.id, c.seniority, c.posted, c.languages,
+            "SELECT c.id, c.seniority, c.posted, c.languages, c.visa,
                     json_extract(c.job, '$.title') AS title,
                     coalesce(json_extract(c.job, '$.descriptionMd'), '') AS description,
                     coalesce(json_extract(c.job, '$.techTags'), '[]') AS tags
@@ -965,6 +966,11 @@ impl Store {
                         .get::<Option<String>, _>("seniority")
                         .map(|s| serde_json::from_value(serde_json::Value::String(s)))
                         .transpose()?,
+                    visa: r
+                        .get::<Option<String>, _>("visa")
+                        .map(|v| serde_json::from_str::<crate::model::Visa>(&v))
+                        .transpose()?
+                        .map(|v| v.sponsorship),
                     posted: r.get("posted"),
                 })
             })

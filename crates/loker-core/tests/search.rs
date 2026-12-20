@@ -841,6 +841,7 @@ async fn sql_filters_keep_exactly_the_jobs_the_rules_keep() {
             country: c.clone(),
             tz: p.tz,
             accept_onsite_in: accept_onsite_in.clone(),
+            ..Viewer::default()
         });
         let worst = match p.min_verdict {
             Some(MinVerdict::Yes) => VerdictKind::Yes,

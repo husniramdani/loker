@@ -77,7 +77,7 @@ fn main() -> anyhow::Result<()> {
                     &Viewer {
                         country: country.clone(),
                         tz: Some(*tz),
-                        accept_onsite_in: Vec::new(),
+                        ..Viewer::default()
                     },
                 );
                 (country.clone(), json!({"kind": v.kind, "reason": v.reason}))

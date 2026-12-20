@@ -1,6 +1,7 @@
 use std::collections::hash_map::Entry;
 use std::collections::{BTreeMap, HashMap};
 use std::fmt;
+use std::sync::Arc;
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -12,7 +13,7 @@ use crate::country;
 use crate::model::{Eligibility, Job, LanguageLevel, LanguageNeed, Scope, Seniority, Sponsorship};
 use crate::role::{self, Modifier, Role, RoleFilter};
 use crate::store::{SearchFilter, Store};
-use crate::verdict::{Verdict, VerdictKind, Viewer, eligible_for};
+use crate::verdict::{Verdict, VerdictKind, Viewer, eligible_for, eligible_with_visa};
 
 pub const CONTRACT_VERSION: u32 = 1;
 
@@ -363,6 +364,7 @@ fn viewer(
                     country: code.to_string(),
                     tz,
                     accept_onsite_in: accept_onsite_in.clone(),
+                    ..Viewer::default()
                 })
                 .ok_or_else(|| Error::Invalid(format!("unknown country `{c}`")))
         })
@@ -552,12 +554,16 @@ pub async fn match_jobs(
         .map_err(|e| Error::Invalid(format!("profile: {e:#}")))?;
     let limit = p.limit.unwrap_or(DEFAULT_LIMIT).clamp(1, MAX_LIMIT);
     let offset = p.offset.unwrap_or(0);
-    let viewer = viewer(
-        Some(profile.country.as_str()),
-        profile.tz,
-        &profile.accept_onsite_in,
-    )?
-    .ok_or_else(|| Error::Invalid("the profile needs a `country`".into()))?;
+    let viewer = Viewer {
+        accept_onsite_countries: profile.accept_onsite_countries.clone(),
+        relocate_with_sponsorship: profile.relocate_with_sponsorship,
+        ..viewer(
+            Some(profile.country.as_str()),
+            profile.tz,
+            &profile.accept_onsite_in,
+        )?
+        .ok_or_else(|| Error::Invalid("the profile needs a `country`".into()))?
+    };
     let worst = p.min_verdict.unwrap_or(profile.min_verdict).worst();
     let min_score = p.min_score.unwrap_or(profile.min_score);
     let filter = SearchFilter {
@@ -565,7 +571,7 @@ pub async fn match_jobs(
         any_word: true,
         newest: false,
         country: Some(viewer.country.clone()),
-        accept_onsite: !viewer.accept_onsite_in.is_empty(),
+        accept_onsite: viewer.accepts_onsite(),
         posted_after: posted_after(
             p.posted_within_days.or(profile.posted_within_days),
             "postedWithinDays",
@@ -575,19 +581,25 @@ pub async fn match_jobs(
         role_mask: (!profile.roles.is_empty()).then(|| RoleFilter::mask(&profile.roles)),
     };
 
-    let mut by_eligibility: HashMap<String, Verdict> = HashMap::new();
-    let mut kept: Vec<(String, Verdict)> = Vec::new();
+    // A verdict that hangs on visa sponsorship is settled once the job's
+    // visa is read, below; until then it keeps its eligibility.
+    let mut by_eligibility: HashMap<String, (Verdict, Option<Arc<Eligibility>>)> = HashMap::new();
+    let mut kept: Vec<(String, Verdict, Option<Arc<Eligibility>>)> = Vec::new();
     for c in store.search_candidates(&filter).await? {
-        let verdict = match by_eligibility.entry(c.eligibility) {
+        let (verdict, pending) = match by_eligibility.entry(c.eligibility) {
             Entry::Occupied(known) => known.into_mut(),
             Entry::Vacant(new) => {
                 let eligibility: Eligibility =
                     serde_json::from_str(new.key()).map_err(anyhow::Error::from)?;
-                new.insert(eligible_for(&eligibility, &viewer))
+                let verdict = eligible_for(&eligibility, &viewer);
+                let pending = viewer
+                    .needs_visa(&eligibility)
+                    .then(|| Arc::new(eligibility));
+                new.insert((verdict, pending))
             }
         };
-        if verdict.kind <= worst {
-            kept.push((c.id, verdict.clone()));
+        if pending.is_some() || verdict.kind <= worst {
+            kept.push((c.id, verdict.clone(), pending.clone()));
         }
     }
 
@@ -601,17 +613,24 @@ pub async fn match_jobs(
     }
     let mut fits: Vec<Fit> = Vec::new();
     for chunk in kept.chunks(MATCH_CHUNK) {
-        let ids: Vec<String> = chunk.iter().map(|(id, _)| id.clone()).collect();
+        let ids: Vec<String> = chunk.iter().map(|(id, ..)| id.clone()).collect();
         let mut texts: HashMap<String, crate::store::MatchText> = store
             .match_texts(&ids)
             .await?
             .into_iter()
             .map(|t| (t.id.clone(), t))
             .collect();
-        for (id, verdict) in chunk {
+        for (id, verdict, pending) in chunk {
             let Some(text) = texts.remove(id) else {
                 continue;
             };
+            let verdict = match pending {
+                Some(e) => eligible_with_visa(e, &viewer, text.visa),
+                None => verdict.clone(),
+            };
+            if verdict.kind > worst {
+                continue;
+            }
             if text
                 .seniority
                 .is_some_and(|s| profile.avoid_seniority.contains(&s))
@@ -630,7 +649,7 @@ pub async fn match_jobs(
                 score,
                 matched,
                 language_gaps,
-                verdict: verdict.clone(),
+                verdict,
                 posted: text.posted,
             });
         }

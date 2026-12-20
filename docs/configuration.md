@@ -80,6 +80,8 @@ invalid.
 | `country` | ISO country code of the viewer; required |
 | `tz` | the viewer's UTC offset in hours |
 | `accept_onsite_in` | cities where on-site/hybrid jobs are accepted (same rule as `--accept-onsite`) |
+| `accept_onsite_countries` | countries (ISO codes or names) where any on-site/hybrid job is accepted, whatever the city: reason "Tokyo, JP accepted onsite". Off (empty) by default |
+| `relocate_with_sponsorship` | `true`: an on-site/hybrid job in any other country is `yes` when the posting sponsors a visa ("Berlin, relocation with sponsorship offered"), `maybe` when only in some cases, `unknown` when it doesn't say (so only `--min-verdict unknown` shows it) and `no` when it won't. A job whose country isn't known stays `no`. Default `false` |
 | `years` | years of experience; jobs asking for more are dropped |
 | `roles` | role ids from `loker roles`; only these roles are kept |
 | `avoid_seniority` | levels to drop: `intern`, `junior`, `mid`, `senior`, `lead`, `executive` |

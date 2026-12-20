@@ -1,5 +1,119 @@
+use loker_core::model::{Eligibility, Method, Sponsorship, Workplace};
 use loker_core::normalize::eligibility_from_text;
-use loker_core::verdict::{VerdictKind, Viewer, eligible_for};
+use loker_core::verdict::{VerdictKind, Viewer, eligible_for, eligible_with_visa};
+
+/// Workplace, on-site city, countries, the posting's sponsorship, verdict, reason.
+type OnsiteCase<'a> = (
+    Workplace,
+    &'a str,
+    &'a [&'a str],
+    Option<Sponsorship>,
+    VerdictKind,
+    &'a str,
+);
+
+#[test]
+fn onsite_by_country_and_relocation_with_sponsorship() {
+    use Sponsorship::*;
+    use VerdictKind::*;
+    use Workplace::{Hybrid, Onsite};
+    let viewer = Viewer {
+        country: "JP".into(),
+        accept_onsite_countries: vec!["JP".into(), "ID".into()],
+        relocate_with_sponsorship: true,
+        ..Viewer::default()
+    };
+    let job = |workplace, city: &str, countries: &[&str]| Eligibility {
+        workplace,
+        onsite_city: Some(city.into()),
+        countries: countries.iter().map(|c| c.to_string()).collect(),
+        ..Eligibility::unknown(Method::Source)
+    };
+    let cases: &[OnsiteCase] = &[
+        (
+            Hybrid,
+            "Osaka, Japan",
+            &["JP"],
+            None,
+            Yes,
+            "Osaka, JP accepted onsite",
+        ),
+        (
+            Onsite,
+            "Tokyo, Japan",
+            &["JP"],
+            Some(NotOffered),
+            Yes,
+            "Tokyo, JP accepted onsite",
+        ),
+        (
+            Onsite,
+            "Jakarta, Indonesia",
+            &["ID"],
+            None,
+            Yes,
+            "Jakarta, ID accepted onsite",
+        ),
+        (
+            Onsite,
+            "Berlin, Germany",
+            &["DE"],
+            Some(Offered),
+            Yes,
+            "Berlin, relocation with sponsorship offered",
+        ),
+        (
+            Onsite,
+            "Berlin, Germany",
+            &["DE"],
+            Some(Limited),
+            Maybe,
+            "Berlin, relocation; sponsorship only in some cases",
+        ),
+        (
+            Onsite,
+            "Berlin, Germany",
+            &["DE"],
+            None,
+            Unknown,
+            "onsite in Berlin; doesn't say if it sponsors a visa",
+        ),
+        (
+            Onsite,
+            "Berlin, Germany",
+            &["DE"],
+            Some(NotOffered),
+            No,
+            "onsite in Berlin, no visa sponsorship",
+        ),
+        (
+            Onsite,
+            "Springfield",
+            &[],
+            Some(Offered),
+            No,
+            "onsite in Springfield",
+        ),
+    ];
+    for &(workplace, city, countries, visa, kind, reason) in cases {
+        let e = job(workplace, city, countries);
+        let v = eligible_with_visa(&e, &viewer, visa);
+        assert_eq!(
+            (v.kind, v.reason.as_str()),
+            (kind, reason),
+            "{city} {visa:?}"
+        );
+    }
+
+    let today = Viewer {
+        country: "JP".into(),
+        ..Viewer::default()
+    };
+    for &(workplace, city, countries, visa, ..) in cases {
+        let v = eligible_with_visa(&job(workplace, city, countries), &today, visa);
+        assert_eq!(v.kind, No, "off by default: {city} {visa:?} ({})", v.reason);
+    }
+}
 
 #[test]
 fn location_text_to_verdict() {
@@ -7,7 +121,7 @@ fn location_text_to_verdict() {
     let viewer = Viewer {
         country: "ID".into(),
         tz: Some(7.0),
-        accept_onsite_in: Vec::new(),
+        ..Viewer::default()
     };
     let cases: &[(&str, Option<bool>, VerdictKind)] = &[
         ("Indonesia; Malaysia", Some(true), Yes),

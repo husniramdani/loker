@@ -109,7 +109,7 @@ fn viewer() -> impl Strategy<Value = Viewer> {
         .prop_map(|(c, tz)| Viewer {
             country: c.to_string(),
             tz,
-            accept_onsite_in: Vec::new(),
+            ..Viewer::default()
         })
 }
 

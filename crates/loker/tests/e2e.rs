@@ -564,6 +564,39 @@ fn japandev_end_to_end() {
         (&json!(1), &json!("unknown"))
     );
 
+    let abroad = |extra: &str| {
+        std::fs::write(
+            home.dir.join("profile.toml"),
+            format!(
+                "country = \"ID\"\nmin_score = 1\n{extra}\n[skills]\ncore = [\"React\", \"Go\"]\n"
+            ),
+        )
+        .unwrap();
+        home.json(&["match", "--json"])
+    };
+    assert_eq!(
+        titles(&abroad("")),
+        ["Backend Engineer"],
+        "off by default: the Osaka hybrid job is not for a viewer in Indonesia"
+    );
+    let r = abroad("relocate_with_sponsorship = true");
+    let osaka = r["jobs"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|m| m["job"]["title"] == "Frontend Engineer")
+        .unwrap_or_else(|| panic!("the sponsoring Osaka job is kept: {r:#}"));
+    assert_eq!(
+        (
+            &osaka["job"]["eligible"]["kind"],
+            &osaka["job"]["eligible"]["reason"]
+        ),
+        (
+            &json!("yes"),
+            &json!("Osaka, relocation with sponsorship offered")
+        )
+    );
+
     let elsewhere = home.json(&["search", "--country", "JP", "--json"]);
     assert!(
         elsewhere["jobs"]
