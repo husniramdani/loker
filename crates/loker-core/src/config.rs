@@ -18,6 +18,18 @@ pub struct Config {
     pub providers: Providers,
     #[serde(default)]
     pub discovery: Discovery,
+    #[serde(default)]
+    pub view: ViewConfig,
+}
+
+/// `[view]`: what `loker view` adds to the matches page.
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ViewConfig {
+    /// An application tracker CSV; each job's application status shows on
+    /// the page. `~/` is the home directory; a relative path is under
+    /// `$LOKER_HOME`.
+    pub applications: Option<std::path::PathBuf>,
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]

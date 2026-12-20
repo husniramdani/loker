@@ -48,6 +48,7 @@ loker match --posted-within 14                  # days; overrides posted_within_
 loker match --compact                           # or --titles: shorter lines; --json: the contract JSON (= MCP match_jobs)
 loker view                                      # every match as a web page with filters, opened in the browser
 loker view --min-verdict unknown --no-open      # also unknown verdicts; write $LOKER_HOME/view/index.html only
+loker view --applications ~/apps.csv            # each job's application status from a tracker CSV (or [view] applications)
 ```
 
 The profile supplies the viewer (country, tz, accept-onsite cities), drops

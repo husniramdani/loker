@@ -18,6 +18,7 @@
     --maybe: #b7791f;
     --unknown: #5b6676;
     --stamp: #c8102e;
+    --progress: #2b59c3;
     --display: "IBM Plex Sans Condensed", "Arial Narrow", sans-serif;
     --body: "IBM Plex Sans", system-ui, sans-serif;
     --mono: "IBM Plex Mono", ui-monospace, monospace;
@@ -56,7 +57,16 @@
   .stamp { align-self: start; font: 700 13px/1 var(--display); letter-spacing: .1em; text-transform: uppercase; padding: 5px 8px; border: 2px solid currentColor; border-radius: 4px; transform: rotate(-4deg); }
   .stamp.yes { color: var(--yes); }
   .stamp.maybe { color: var(--maybe); }
-  .stamp.unknown { color: var(--unknown); }
+  .stamp.unknown, .stamp.none { color: var(--unknown); }
+
+  /* Where an application stands, from the tracker CSV. */
+  .app { justify-self: start; display: inline-flex; gap: 8px; align-items: center; font: 500 12px/1 var(--mono); text-transform: uppercase; letter-spacing: .06em; padding: 5px 8px; border: 1px solid var(--ink); border-radius: 4px; color: var(--ink); }
+  .app time { opacity: .75; }
+  .app.drafted { border-style: dashed; }
+  .app.applied { background: var(--ink); color: #fff; }
+  .app.interview { background: var(--progress); border-color: var(--progress); color: #fff; }
+  .app.offer, .app.hired { background: var(--yes); border-color: var(--yes); color: #fff; }
+  .app.ended { border-color: var(--rule); color: var(--muted); }
 
   .body { padding: 16px 20px; display: grid; gap: 8px; min-width: 0; }
   .top { display: flex; gap: 16px; align-items: start; justify-content: space-between; }
@@ -102,6 +112,10 @@
       <h2>Verdict</h2>
       <div class="chips" id="verdicts"></div>
     </section>
+    <section id="apps-filter" hidden>
+      <h2>Application</h2>
+      <div class="chips" id="apps"></div>
+    </section>
     <section>
       <h2>Find</h2>
       <input type="search" id="q" placeholder="Title, company, skill" aria-label="Find by title, company or skill">
@@ -111,6 +125,7 @@
       <select id="sort" aria-label="Order">
         <option value="score">Best skill fit</option>
         <option value="posted">Newest posting</option>
+        <option value="applied">Latest application</option>
       </select>
     </section>
   </aside>
@@ -135,8 +150,9 @@ function slim(m) {
     lane = "onsite:" + code;
   }
   return {
-    title: j.title, company: j.company || "", url: j.url || "",
-    verdict: v.kind || "unknown", reason, lane,
+    id: j.id, title: j.title, company: j.company || "", url: j.url || "",
+    verdict: m.extra ? "none" : v.kind || "unknown", reason: m.extra ? "Not in your matches" : reason, lane,
+    closed: j.status === "closed",
     city: e.onsiteCity || "", scope: e.scope || "", countries: e.countries || [], regions: e.regions || [],
     pay: (j.pay || {}).raw || "", visa: (j.visa || {}).sponsorship || "",
     languages: (j.languages || []).map((l) => `${l.language} ${l.level.replace("_", " ")}`),
@@ -146,7 +162,35 @@ function slim(m) {
   };
 }
 
-const JOBS = DATA.jobs.map(slim);
+// Applications from the tracker CSV; a later row for the same job wins.
+const APPS = DATA.applications;
+const JOBS = [...DATA.jobs, ...DATA.extra].map(slim);
+const appOf = {};
+APPS.forEach((a) => {
+  if (a.jobId) {
+    appOf[a.jobId] = a;
+  } else {
+    JOBS.push({
+      id: null, title: a.role || a.url, company: a.company, url: a.url, verdict: "none", reason: "Not in the job store", lane: "",
+      closed: false, city: "", scope: "", countries: [], regions: [], pay: "", visa: "", languages: [], gaps: [],
+      seniority: "", years: null, posted: "", score: null, matched: [], same: [], app: a,
+    });
+  }
+});
+JOBS.forEach((j) => {
+  j.app = j.app || appOf[j.id] || null;
+  j.appStatus = j.app ? j.app.status.toLowerCase() || "unknown" : "none";
+});
+const ENDED = ["rejected", "no_response", "no response", "offer_declined", "offer declined", "withdrawn"];
+const STATUS_ORDER = ["drafted", "applied", "interview", "offer", "hired", ...ENDED];
+const label = (s) => (s.charAt(0).toUpperCase() + s.slice(1)).replace(/_/g, " ");
+const STATUSES = [
+  ["all", "Any"],
+  ["none", "None yet"],
+  ...[...new Set(JOBS.map((j) => j.appStatus).filter((s) => s !== "none"))]
+    .sort((a, b) => ((STATUS_ORDER.indexOf(a) + 1) || 99) - ((STATUS_ORDER.indexOf(b) + 1) || 99) || a.localeCompare(b))
+    .map((s) => [s, label(s)]),
+];
 const LANES = [
   ["all", "Everywhere"],
   ...[...new Set(JOBS.map((j) => j.lane).filter((l) => l.startsWith("onsite:")))]
@@ -156,15 +200,16 @@ const LANES = [
   ["relocate", "Relocate with visa"],
 ];
 document.getElementById("home").textContent = DATA.home;
-document.getElementById("meta").textContent = `loker match · ${DATA.mode} · ${DATA.generated}`;
+document.getElementById("meta").textContent = `loker match · ${DATA.mode}${APPS.length ? ` · ${APPS.length} applications` : ""} · ${DATA.generated}`;
+document.getElementById("apps-filter").hidden = !APPS.length;
 const VERDICTS = [["all", "Any"], ["yes", "Yes"], ["maybe", "Maybe"], ["unknown", "Unknown"]];
-const state = { lane: "all", verdict: "all", q: "", sort: "score" };
+const state = { lane: "all", verdict: "all", app: "all", q: "", sort: "score" };
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 function chips(el, items, key, counts) {
   el.innerHTML = items
     .filter(([v]) => v === "all" || counts[v])
-    .map(([v, label]) => `<button class="chip" data-v="${v}" aria-pressed="${state[key] === v}">${label}<b>${v === "all" ? JOBS.length : counts[v]}</b></button>`)
+    .map(([v, label]) => `<button class="chip" data-v="${esc(v)}" aria-pressed="${state[key] === v}">${esc(label)}<b>${v === "all" ? JOBS.length : counts[v]}</b></button>`)
     .join("");
   el.onclick = (e) => {
     const b = e.target.closest("button");
@@ -176,6 +221,7 @@ function chips(el, items, key, counts) {
 
 function dest(j) {
   if (j.city) return j.city.split(/[,;]/)[0];
+  if (!j.scope) return "Unknown";
   if (j.scope === "worldwide") return "Anywhere";
   return "Remote";
 }
@@ -183,6 +229,7 @@ function dest(j) {
 function where(j) {
   const places = [...j.regions, ...j.countries].join(", ");
   if (j.city) return `${j.scope} · ${esc(j.city)}`;
+  if (!j.scope) return "";
   return places ? `remote · ${esc(places)}` : `remote`;
 }
 
@@ -194,25 +241,32 @@ function ticket(j) {
     j.seniority && `<span>Level <strong>${esc(j.seniority)}</strong></span>`,
     j.years != null && `<span>Asks <strong>${j.years}+ yrs</strong></span>`,
     j.posted && `<span>Posted <strong>${j.posted}</strong></span>`,
+    j.closed && `<span class="gap">Posting closed</span>`,
   ].filter(Boolean).join("");
   const gaps = j.gaps.length ? `<div class="reason gap">Asks more than your level: ${esc(j.gaps.join(", "))}</div>` : "";
+  const app = j.app
+    ? `<div class="app ${ENDED.includes(j.appStatus) ? "ended" : esc(j.appStatus.replace(/\s/g, "_"))}">${esc(label(j.appStatus))}${j.app.date ? ` <time>${esc(j.app.date)}</time>` : ""}</div>`
+    : "";
+  const notes = j.app && j.app.notes ? `<details><summary>Application notes</summary>${esc(j.app.notes)}</details>` : "";
   const same = j.same.length
     ? `<details><summary>Same posting listed ${j.same.length} more time${j.same.length > 1 ? "s" : ""}</summary>${j.same.map((s) => `<div><a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.url)}</a></div>`).join("")}</details>`
     : "";
   return `<li class="ticket">
     <div class="stub">
       <div><div class="to">To</div><div class="dest">${esc(dest(j))}</div><div class="where">${where(j)}</div></div>
-      <div class="stamp ${j.verdict}">${j.verdict}</div>
+      <div class="stamp ${j.verdict}">${j.verdict === "none" ? "not matched" : j.verdict}</div>
     </div>
     <div class="body">
       <div class="top">
         <div><h3><a href="${esc(j.url)}" target="_blank" rel="noopener">${esc(j.title)}</a></h3><div class="company">${esc(j.company)}</div></div>
-        <div class="score">fit<strong>${j.score}</strong></div>
+        <div class="score">fit<strong>${j.score ?? "–"}</strong></div>
       </div>
+      ${app}
       <div class="reason">${esc(j.reason)}</div>
       ${gaps}
       <div class="facts">${facts}</div>
       <div class="skills">${j.matched.map((s) => `<span>${esc(s)}</span>`).join("")}</div>
+      ${notes}
       ${same}
     </div>
   </li>`;
@@ -220,15 +274,26 @@ function ticket(j) {
 
 function render() {
   const q = state.q.trim().toLowerCase();
-  const byLane = {}, byVerdict = {};
-  JOBS.forEach((j) => { byLane[j.lane] = (byLane[j.lane] || 0) + 1; byVerdict[j.verdict] = (byVerdict[j.verdict] || 0) + 1; });
+  const byLane = {}, byVerdict = {}, byApp = {};
+  JOBS.forEach((j) => {
+    byLane[j.lane] = (byLane[j.lane] || 0) + 1;
+    byVerdict[j.verdict] = (byVerdict[j.verdict] || 0) + 1;
+    byApp[j.appStatus] = (byApp[j.appStatus] || 0) + 1;
+  });
   chips(document.getElementById("lanes"), LANES, "lane", byLane);
   chips(document.getElementById("verdicts"), VERDICTS, "verdict", byVerdict);
+  if (APPS.length) chips(document.getElementById("apps"), STATUSES, "app", byApp);
+  const order = {
+    score: (a, b) => (b.score ?? -1) - (a.score ?? -1),
+    posted: (a, b) => b.posted.localeCompare(a.posted),
+    applied: (a, b) => ((b.app || {}).date || "").localeCompare((a.app || {}).date || "") || (b.score ?? -1) - (a.score ?? -1),
+  }[state.sort];
   const shown = JOBS.filter((j) =>
     (state.lane === "all" || j.lane === state.lane) &&
     (state.verdict === "all" || j.verdict === state.verdict) &&
+    (state.app === "all" || j.appStatus === state.app) &&
     (!q || [j.title, j.company, ...j.matched].join(" ").toLowerCase().includes(q)))
-    .sort((a, b) => state.sort === "posted" ? b.posted.localeCompare(a.posted) : b.score - a.score);
+    .sort(order);
   document.getElementById("count").textContent = `${shown.length} of ${JOBS.length} jobs`;
   document.getElementById("list").innerHTML = shown.length
     ? shown.map(ticket).join("")

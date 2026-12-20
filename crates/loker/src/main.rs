@@ -146,6 +146,12 @@ enum Command {
         /// Write the page without opening it.
         #[arg(long)]
         no_open: bool,
+        /// Application tracker CSV whose statuses the page shows (default:
+        /// `[view] applications` in config.toml). Its first row names the
+        /// columns: `status`, and `url` (or `source`) or `company` and `role`
+        /// (or `title`); `date` and `notes` are shown when present.
+        #[arg(long, value_name = "CSV")]
+        applications: Option<std::path::PathBuf>,
     },
     /// Your CV profile in $LOKER_HOME/profile.toml: where you can work, what you know.
     Profile {
@@ -441,10 +447,22 @@ async fn main() -> anyhow::Result<()> {
         Command::View {
             min_verdict,
             no_open,
+            applications,
         } => {
-            let (path, n) =
-                loker::view::write(&app, min_verdict.as_deref().map(min_verdict_of)).await?;
-            println!("{n} job(s): {}", path.display());
+            let applications = match applications {
+                Some(path) => Some(path),
+                None => app.config()?.and_then(|c| c.view.applications),
+            };
+            let (path, n, tracked) = loker::view::write(
+                &app,
+                min_verdict.as_deref().map(min_verdict_of),
+                applications.as_deref(),
+            )
+            .await?;
+            match tracked {
+                Some(a) => println!("{n} job(s), {a} application(s): {}", path.display()),
+                None => println!("{n} job(s): {}", path.display()),
+            }
             if !no_open {
                 loker::view::open(&path)?;
             }

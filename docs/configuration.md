@@ -49,6 +49,23 @@ config.toml holds intent (which sources, with what parameters); what
 happened lives in the database. The file is versioned, and an unknown key is
 an error, so a typo never silently disables a source.
 
+`loker view` can show where your application for each job stands, read from
+an application tracker CSV you keep elsewhere (loker never writes it):
+
+```toml
+[view]
+applications = "~/job-search/applications.csv"   # ~/ is your home; a relative path is under $LOKER_HOME
+```
+
+Its first row names the columns: `status`, and `url` (or `source`) or
+`company` and `role` (or `title`); `date` and `notes` are shown when present.
+A row's URL finds its job the way `loker get <url>` does, also when it is the
+application form's URL (a trailing `/application` or `/apply`); without a
+match by URL, the same company and title among the matches does. A tracked
+job outside your matches still shows, marked "not matched", and an
+application whose job isn't stored shows from the row alone. `--applications
+<csv>` overrides the setting for one run.
+
 ## Running it unattended
 
 `loker ingest --all` fetches every enabled source, several at once: at most

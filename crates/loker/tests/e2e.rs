@@ -1877,6 +1877,95 @@ fn match_ranks_jobs_by_the_profile_skills() {
         (&json!("Indonesia"), &json!("Frontend Engineer"), Some(1)),
         "the page carries what `match` finds, for the profile's country"
     );
+    assert_eq!(
+        data["applications"],
+        json!([]),
+        "no tracker, no applications"
+    );
+
+    let frontend = &data["jobs"][0]["job"];
+    let backend = home.json(&["search", "backend engineer", "--json"])["jobs"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|h| h["title"] == "Backend Engineer")
+        .cloned()
+        .expect("the avoided Backend Engineer is still stored");
+    std::fs::write(
+        home.dir.join("apps.csv"),
+        format!(
+            "date,company,role,status,notes,source\n\
+             2026-12-01,\"{company}\",{title},drafted,\"form ready, \"\"bot check\"\"\nsubmit by hand\",{url}/application\n\
+             2026-12-02,\"{bcompany}\",Backend Engineer,applied,,{burl}\n\
+             2026-12-03,\"{lower}\",{upper},interview,,\n\
+             2026-12-04,Nobody Inc,Ghost Role,rejected,,https://example.invalid/jobs/1\n",
+            company = frontend["company"].as_str().unwrap(),
+            title = frontend["title"].as_str().unwrap(),
+            url = frontend["url"].as_str().unwrap().trim_end_matches('/'),
+            bcompany = backend["company"].as_str().unwrap(),
+            burl = backend["url"].as_str().unwrap(),
+            lower = frontend["company"].as_str().unwrap().to_lowercase(),
+            upper = frontend["title"].as_str().unwrap().to_uppercase(),
+        ),
+    )
+    .unwrap();
+    std::fs::write(
+        home.dir.join("config.toml"),
+        "version = 1\n\n[view]\napplications = \"apps.csv\"\n",
+    )
+    .unwrap();
+    let view = home.run(&["view", "--no-open"]);
+    assert!(view.status.success(), "{view:?}");
+    assert!(
+        String::from_utf8_lossy(&view.stdout).starts_with("1 job(s), 4 application(s): "),
+        "{view:?}"
+    );
+    let page = std::fs::read_to_string(home.dir.join("view").join("index.html")).unwrap();
+    let data: Value = serde_json::from_str(
+        page.split("const DATA = ")
+            .nth(1)
+            .and_then(|rest| rest.split(";\nconst NAMES").next())
+            .unwrap(),
+    )
+    .unwrap();
+    let apps = data["applications"].as_array().unwrap();
+    let linked: Vec<(&str, Option<&str>)> = apps
+        .iter()
+        .map(|a| (a["status"].as_str().unwrap(), a["jobId"].as_str()))
+        .collect();
+    assert_eq!(
+        linked,
+        [
+            ("drafted", frontend["id"].as_str()),
+            ("applied", backend["id"].as_str()),
+            ("interview", frontend["id"].as_str()),
+            ("rejected", None),
+        ],
+        "an application form's URL finds its posting; without a URL, company and title \
+         do (case aside); a job not in the store stays unlinked: {data:#}"
+    );
+    assert_eq!(
+        apps[0]["notes"],
+        "form ready, \"bot check\"\nsubmit by hand"
+    );
+    assert_eq!(
+        data["extra"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|m| &m["job"]["id"])
+            .collect::<Vec<_>>(),
+        [&backend["id"]],
+        "a tracked job outside the matches comes along"
+    );
+
+    std::fs::write(home.dir.join("bad.csv"), "company,role\nAcme,Engineer\n").unwrap();
+    let bad = home.run(&["view", "--no-open", "--applications", "bad.csv"]);
+    assert!(!bad.status.success());
+    assert!(
+        String::from_utf8_lossy(&bad.stderr).contains("no `status` column"),
+        "{bad:?}"
+    );
 }
 
 #[test]
