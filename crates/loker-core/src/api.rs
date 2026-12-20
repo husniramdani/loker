@@ -585,6 +585,11 @@ async fn matched(
 ) -> Result<MatchResult> {
     let matcher = crate::profile::SkillMatcher::new(profile)
         .map_err(|e| Error::Invalid(format!("profile: {e:#}")))?;
+    let avoided: std::collections::HashSet<String> = profile
+        .avoid_companies
+        .iter()
+        .map(|c| crate::profile::company_key(c))
+        .collect();
     let offset = p.offset.unwrap_or(0);
     let viewer = Viewer {
         accept_onsite_countries: profile.accept_onsite_countries.clone(),
@@ -666,6 +671,10 @@ async fn matched(
             if verdict.kind > worst {
                 continue;
             }
+            let company = crate::profile::company_key(&text.company);
+            if avoided.contains(&company) {
+                continue;
+            }
             if text
                 .seniority
                 .is_some_and(|s| profile.avoid_seniority.contains(&s))
@@ -693,7 +702,7 @@ async fn matched(
             ))
             .map_err(anyhow::Error::from)?;
             let mut posting = std::hash::DefaultHasher::new();
-            (text.company.to_lowercase(), &text.title, &text.body, place).hash(&mut posting);
+            (company, &text.title, &text.body, place).hash(&mut posting);
             fits.push(Fit {
                 id: id.clone(),
                 url: text.url,

@@ -85,6 +85,7 @@ invalid.
 | `years` | years of experience; jobs asking for more are dropped |
 | `roles` | role ids from `loker roles`; only these roles are kept |
 | `avoid_seniority` | levels to drop: `intern`, `junior`, `mid`, `senior`, `lead`, `executive` |
+| `avoid_companies` | company names `match` leaves out (and doesn't count in `total`); the whole name must match, case and spacing aside, so `"Acme"` keeps `"Acme Japan"`. Default: none |
 | `min_verdict` | `yes`, `maybe` or `unknown` (default `maybe`) |
 | `posted_within_days` | only jobs posted in the last N days |
 | `min_score` | lowest skill score kept (default 3) |

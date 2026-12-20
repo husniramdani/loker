@@ -32,6 +32,9 @@ pub struct Profile {
     pub roles: Vec<RoleFilter>,
     #[serde(default)]
     pub avoid_seniority: Vec<Seniority>,
+    /// Companies `match` leaves out, by exact name (case and spacing aside).
+    #[serde(default)]
+    pub avoid_companies: Vec<String>,
     #[serde(default = "default_min_verdict")]
     pub min_verdict: MinVerdict,
     pub posted_within_days: Option<u32>,
@@ -73,6 +76,15 @@ impl Skills {
             .chain(self.strong.iter().map(|s| (s.as_str(), 2)))
             .chain(self.familiar.iter().map(|s| (s.as_str(), 1)))
     }
+}
+
+/// A company name as `avoid_companies` and posting folding compare it:
+/// lower case, spaces collapsed.
+pub fn company_key(name: &str) -> String {
+    name.split_whitespace()
+        .map(str::to_lowercase)
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 impl Profile {
@@ -269,6 +281,7 @@ accept_onsite_in = ["Osaka", "Osaka-shi", "Osaka Prefecture", "大阪", "大阪�
 years = 7                      # drops jobs that ask for more
 roles = ["frontend", "fullstack", "software", "product_engineer", "mobile", "ai_engineering", "design_engineer"]
 avoid_seniority = ["intern", "junior", "executive"]
+# avoid_companies = ["Example Corp"]  # left out of match, by exact name (case aside)
 min_verdict = "maybe"          # "yes" keeps only jobs that say you can apply from Japan
 posted_within_days = 45
 min_score = 3                  # at least one core skill, or a strong plus a familiar one

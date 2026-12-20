@@ -656,6 +656,31 @@ fn japandev_end_to_end() {
         "the folded requisition stays reachable by its URL: {hits:?}"
     );
 
+    let companies = |avoid: &str| -> Vec<String> {
+        std::fs::write(
+            home.dir.join("profile.toml"),
+            format!(
+                "country = \"JP\"\naccept_onsite_in = [\"Osaka\"]\nmin_score = 1\n\
+                 avoid_companies = {avoid}\n[skills]\ncore = [\"React\", \"Go\"]\n"
+            ),
+        )
+        .unwrap();
+        let mut c: Vec<String> = home.json(&["match", "--json"])["jobs"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|m| m["job"]["company"].as_str().unwrap().to_string())
+            .collect();
+        c.sort();
+        c
+    };
+    assert_eq!(companies("[]"), ["Acme KK", "Globex Japan"]);
+    assert_eq!(
+        companies("[\"  ACME   kk \", \"Globex\"]"),
+        ["Globex Japan"],
+        "a listed company is left out, case and spacing aside; one whose name only contains a listed name stays"
+    );
+
     let elsewhere = home.json(&["search", "--country", "JP", "--json"]);
     assert!(
         elsewhere["jobs"]

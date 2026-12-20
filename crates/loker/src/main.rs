@@ -759,6 +759,7 @@ fn print_profile(p: &loker_core::profile::Profile) {
     );
     println!("roles               {}", list(&roles));
     println!("avoid levels        {}", list(&avoid));
+    println!("avoid companies     {}", list(&p.avoid_companies));
     println!("min verdict         {}", id_str(p.min_verdict));
     println!(
         "posted within       {}",
